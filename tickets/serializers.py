@@ -3,8 +3,14 @@ from tickets.models import Ticket
 
 class TicketSerializer(serializers.ModelSerializer):
     def validate_assigned_to(self, value):
-        if value and value.organization != self.context['request'].user.organization:
-            raise serializers.ValidationError("Agent must belong to the same organization.")
+        if value:
+            user = self.context['request'].user
+            if value.organization != user.organization:
+                raise serializers.ValidationError("Agent must belong to the same organization.")
+            if value.role != value.Role.AGENT:
+                raise serializers.ValidationError("Assigned user must be an agent.")
+            if not value.is_active:
+                raise serializers.ValidationError("Assigned agent must be active.")
         return value
 
     class Meta:
