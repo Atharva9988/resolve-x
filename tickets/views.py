@@ -3,10 +3,10 @@ from rest_framework.response import Response
 from tickets.models import Ticket
 from tickets.serializers import TicketSerializer
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from tickets.permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
 
 class TicketListView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsCustomer | IsAgent | IsManager | IsOrgAdmin]
     def get(self, request):
         if not request.user.organization:
             return Response([])
