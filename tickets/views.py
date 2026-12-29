@@ -5,6 +5,8 @@ from tickets.serializers import TicketSerializer
 from rest_framework import status
 from .permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import NotFound
+from django.shortcuts import get_object_or_404
 
 class TicketListView(APIView):
     def get_permissions(self):
@@ -35,3 +37,24 @@ class TicketListView(APIView):
             serializer.save(created_by=request.user, organization=request.user.organization)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class TicketDetailView(APIView):
+
+    def get_object(self, pk):
+        request = self.request
+
+        if not request.user.organization:
+            raise NotFound("User is not associated with any organization.")
+
+        tickets = Ticket.objects.filter(
+            organization=request.user.organization
+        )
+
+        if request.user.role == request.user.Role.CUSTOMER:
+            tickets = tickets.filter(created_by=request.user)
+
+        elif request.user.role == request.user.Role.AGENT:
+            tickets = tickets.filter(assigned_to=request.user)
+
+        return get_object_or_404(tickets, pk=pk)
