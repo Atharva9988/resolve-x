@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from tickets.models import Ticket
 from tickets.serializers import TicketSerializer
 from rest_framework import status
-from tickets.permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
+from .permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
 from rest_framework.permissions import IsAuthenticated
 
 class TicketListView(APIView):
@@ -18,6 +18,10 @@ class TicketListView(APIView):
         if not request.user.organization:
             return Response([])
         tickets = Ticket.objects.filter(organization=request.user.organization)
+        if request.user.role == request.user.Role.CUSTOMER:
+            tickets = tickets.filter(created_by=request.user)
+        elif request.user.role == request.user.Role.AGENT:
+            tickets = tickets.filter(assigned_to=request.user)
         serializer = TicketSerializer(tickets, many=True)
         return Response(serializer.data)
 
