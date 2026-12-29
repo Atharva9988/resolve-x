@@ -10,6 +10,7 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from tickets.models import Ticket
 from tickets.serializers import TicketSerializer
 from .permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
+from tickets.pagination import TicketPagination
 
 
 class TicketListView(APIView):
@@ -46,8 +47,17 @@ class TicketListView(APIView):
                 self
             )
 
-        serializer = TicketSerializer(tickets, many=True)
-        return Response(serializer.data)
+        paginator = TicketPagination()
+
+        page = paginator.paginate_queryset(
+            tickets,
+            request,
+            view=self
+        )
+
+        serializer = TicketSerializer(page, many=True)
+
+        return paginator.get_paginated_response(serializer.data)
 
 
     def post(self, request):
