@@ -71,9 +71,17 @@ class TicketListView(APIView):
 class TicketDetailView(APIView):
 
     def get_permissions(self):
-        return [
-            (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
-        ]
+        if self.request.method == 'GET':
+            return [
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
+            ]
+
+        elif self.request.method == 'PATCH':
+            return [
+                (IsAgent | IsManager | IsOrgAdmin)()
+            ]
+
+        return [IsAuthenticated()]
 
     def get_object(self, pk):
         request = self.request
@@ -111,7 +119,8 @@ class TicketDetailView(APIView):
         serializer = TicketSerializer(
             ticket,
             data=request.data,
-            partial=True
+            partial=True,
+            context={'request': request}
         )
         if serializer.is_valid():
             serializer.save()
