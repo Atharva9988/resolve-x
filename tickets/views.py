@@ -5,7 +5,8 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from django.shortcuts import get_object_or_404
-
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.filters import SearchFilter, OrderingFilter
 from tickets.models import Ticket
 from tickets.serializers import TicketSerializer
 from .permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
@@ -22,6 +23,7 @@ class TicketListView(APIView):
 
         return [IsAuthenticated()]
 
+
     def get(self, request):
         if not request.user.organization:
             return Response([])
@@ -36,8 +38,17 @@ class TicketListView(APIView):
         elif request.user.role == request.user.Role.AGENT:
             tickets = tickets.filter(assigned_to=request.user)
 
+    # Apply filtering, searching and ordering
+        for backend in self.filter_backends:
+            tickets = backend().filter_queryset(
+                request,
+                tickets,
+                self
+            )
+
         serializer = TicketSerializer(tickets, many=True)
         return Response(serializer.data)
+
 
     def post(self, request):
         if not request.user.organization:
@@ -66,6 +77,18 @@ class TicketListView(APIView):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
+    filter_backends = [
+        DjangoFilterBackend,
+        SearchFilter,
+        OrderingFilter
+    ]
+
+    filterset_fields = ['status', 'priority', 'assigned_to']
+
+    search_fields = ['title', 'description']
+
+    ordering_fields = ['created_at', 'updated_at', 'priority']
+    ordering = ['-created_at']
 
 
 class TicketDetailView(APIView):
@@ -116,6 +139,14 @@ class TicketDetailView(APIView):
 
     def patch(self,request,pk):
         ticket = self.get_object(pk)
+
+        if (request.user.role == request.user.Role.AGENT
+                and 'assigned_to' in request.data):
+            return Response(
+                {"error": "Agents cannot assign tickets."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
         serializer = TicketSerializer(
             ticket,
             data=request.data,
