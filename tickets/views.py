@@ -105,3 +105,19 @@ class TicketDetailView(APIView):
         serializer = TicketSerializer(ticket)
 
         return Response(serializer.data)
+
+    def patch(self,request,pk):
+        ticket = self.get_object(pk)
+        serializer = TicketSerializer(
+            ticket,
+            data=request.data,
+            partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
