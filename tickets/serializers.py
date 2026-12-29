@@ -12,6 +12,27 @@ class TicketSerializer(serializers.ModelSerializer):
             if not value.is_active:
                 raise serializers.ValidationError("Assigned agent must be active.")
         return value
+    
+    def validate_status(self, value):
+        if not self.instance:
+            return value
+
+        current_status = self.instance.status
+
+        allowed_transitions = {
+            'open': ['in_progress'],
+            'in_progress': ['resolved'],
+            'resolved': ['in_progress', 'closed'],
+            'closed': []
+        }
+
+        if value not in allowed_transitions[current_status]:
+            raise serializers.ValidationError(
+                f"Cannot change status from {current_status} to {value}."
+            )
+
+        return value
+
 
     class Meta:
         model = Ticket
