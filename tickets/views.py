@@ -4,9 +4,16 @@ from tickets.models import Ticket
 from tickets.serializers import TicketSerializer
 from rest_framework import status
 from tickets.permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
+from rest_framework.permissions import IsAuthenticated
 
 class TicketListView(APIView):
-    permission_classes = [IsCustomer | IsAgent | IsManager | IsOrgAdmin]
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [(IsCustomer | IsAgent | IsManager | IsOrgAdmin)()]
+        elif self.request.method == 'POST':
+            return [(IsCustomer | IsManager | IsOrgAdmin)()]
+        else:
+            return [IsAuthenticated()]
     def get(self, request):
         if not request.user.organization:
             return Response([])
