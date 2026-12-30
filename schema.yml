@@ -63,18 +63,50 @@ paths:
       operationId: ticket_list
       description: Retrieve tickets belonging to the authenticated user organization.
       parameters:
+      - in: query
+        name: assigned_to
+        schema:
+          type: integer
       - name: ordering
         required: false
         in: query
         description: Which field to use when ordering the results.
         schema:
           type: string
+      - in: query
+        name: priority
+        schema:
+          type: string
+          enum:
+          - high
+          - low
+          - medium
+          - urgent
+        description: |-
+          * `low` - Low
+          * `medium` - Medium
+          * `high` - High
+          * `urgent` - Urgent
       - name: search
         required: false
         in: query
         description: A search term.
         schema:
           type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - closed
+          - in_progress
+          - open
+          - resolved
+        description: |-
+          * `open` - Open
+          * `in_progress` - In Progress
+          * `resolved` - Resolved
+          * `closed` - Closed
       tags:
       - tickets
       security:
