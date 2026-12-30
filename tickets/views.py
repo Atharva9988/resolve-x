@@ -7,8 +7,8 @@ from rest_framework.permissions import IsAuthenticated
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
-from tickets.models import Ticket
-from tickets.serializers import TicketSerializer
+from tickets.models import Ticket, TicketAttachment
+from tickets.serializers import TicketSerializer, TicketAttachmentSerializer
 from .permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
 from tickets.pagination import TicketPagination
 
@@ -166,6 +166,82 @@ class TicketDetailView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+class TicketAttachmentListCreateView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get_ticket(self, pk):
+        user = self.request.user
+
+        if not user.organization:
+            raise NotFound(
+                "User is not associated with any organization."
+            )
+
+        tickets = Ticket.objects.filter(
+            organization=user.organization
+        )
+
+        if user.role == user.Role.CUSTOMER:
+            tickets = tickets.filter(created_by=user)
+
+        elif user.role == user.Role.AGENT:
+            tickets = tickets.filter(assigned_to=user)
+
+        return get_object_or_404(tickets, pk=pk)
+
+    def get(self, request, pk):
+        ticket = self.get_ticket(pk)
+
+        attachments = TicketAttachment.objects.filter(
+            ticket=ticket
+        )
+
+        serializer = TicketAttachmentSerializer(
+            attachments,
+            many=True
+        )
+
+        return Response(serializer.data)
+
+    def post(self, request, pk):
+        ticket = self.get_ticket(pk)
+
+        uploaded_file = request.FILES.get('file')
+
+        if not uploaded_file:
+            return Response(
+                {"error": "Please upload a file."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if uploaded_file.size > 10 * 1024 * 1024:
+            return Response(
+                {"error": "File size cannot exceed 10 MB."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        serializer = TicketAttachmentSerializer(
+            data=request.data
+        )
+
+        if serializer.is_valid():
+            serializer.save(
+                ticket=ticket,
+                uploaded_by=request.user,
+                original_filename=uploaded_file.name
+            )
+
+            return Response(
+                serializer.data,
+                status=status.HTTP_201_CREATED
+            )
 
         return Response(
             serializer.errors,

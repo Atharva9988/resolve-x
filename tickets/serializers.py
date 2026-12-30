@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from tickets.models import Ticket
+from tickets.models import Ticket, TicketAttachment
 
 class TicketSerializer(serializers.ModelSerializer):
     def validate_assigned_to(self, value):
@@ -38,3 +38,18 @@ class TicketSerializer(serializers.ModelSerializer):
         model = Ticket
         fields = ('id','title','description','status','priority','organization','created_by','assigned_to','created_at','updated_at',)
         read_only_fields = ('id', 'created_at', 'created_by', 'updated_at', 'organization')
+
+class TicketAttachmentSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = TicketAttachment
+
+        fields = '__all__'
+
+        read_only_fields = (
+            'id',
+            'ticket',
+            'original_filename',
+            'uploaded_by',
+            'uploaded_at',
+        )
