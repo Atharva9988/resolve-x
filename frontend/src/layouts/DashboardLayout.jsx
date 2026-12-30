@@ -1,28 +1,33 @@
+import { useState } from 'react'
+import { Outlet } from 'react-router-dom'
+import Sidebar from '../components/Sidebar'
+import Topbar from '../components/Topbar'
+import NewTicketModal from '../components/NewTicketModal'
+import TicketDetailDrawer from '../components/TicketDetailDrawer'
+import AuthModal from '../components/AuthModal'
+import ToastContainer from '../components/ToastContainer'
 
-import Sidebar from "../components/Sidebar";
-import Topbar from "../components/Topbar";
+export default function DashboardLayout() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-function DashboardLayout({ children }) {
   return (
-    <div className="flex min-h-screen bg-[#090D12] text-white">
+    <div className="rx-shell-bg flex min-h-screen w-full text-[#F8FAFC]">
+      <Sidebar
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
-      {/* Left Navigation */}
-      <Sidebar />
-
-      {/* Main Application */}
       <div className="flex min-w-0 flex-1 flex-col">
-
-        {/* Top Navigation */}
-        <Topbar />
-
-        {/* Page Content */}
-        <main className="flex-1 overflow-y-auto p-6 lg:p-8">
-          {children}
+        <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
+          <Outlet />
         </main>
-
       </div>
-    </div>
-  );
-}
 
-export default DashboardLayout;
+      <NewTicketModal />
+      <TicketDetailDrawer />
+      <AuthModal />
+      <ToastContainer />
+    </div>
+  )
+}

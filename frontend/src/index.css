@@ -1,31 +1,192 @@
-
 @import "tailwindcss";
 
+@theme {
+  --color-obsidian: #090D12;
+  --color-obsidian-soft: #0B1016;
+  --color-panel: #0F141C;
+  --color-panel-elevated: #131922;
+  --color-panel-hover: #151C27;
+  --color-lime-accent: #D2F836;
+  --color-cyan-accent: #22D3EE;
+  --color-emerald-accent: #10B981;
+  --color-coral-accent: #F95738;
+  --color-amber-accent: #F59E0B;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  color: #f4f4f5;
-  background: #101110;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  color-scheme: dark;
+  --rx-bg: #090D12;
+  --rx-sidebar: #0B1016;
+  --rx-panel: #0F141C;
+  --rx-panel-2: #131A24;
+  --rx-border: rgba(255, 255, 255, 0.065);
+  --rx-border-strong: rgba(255, 255, 255, 0.12);
+  --rx-lime: #D2F836;
+  --rx-cyan: #22D3EE;
+  --rx-emerald: #10B981;
+  --rx-coral: #F95738;
+  --rx-amber: #F59E0B;
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  html,
+  body {
+    background-color: var(--rx-bg);
+    color: #F8FAFC;
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-width: 320px;
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    font-family: inherit;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  background: #101110;
+/* Surface primitives */
+.rx-panel {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0) 44%),
+    #0F141C;
+  border: 1px solid var(--rx-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 10px 30px -18px rgba(0, 0, 0, 0.85);
 }
 
-button,
-input,
-textarea {
-  font: inherit;
+.rx-panel-interactive {
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
 }
 
-button {
-  cursor: pointer;
+.rx-panel-interactive:hover {
+  border-color: var(--rx-border-strong);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.042) 0%, rgba(255, 255, 255, 0) 48%),
+    #111720;
+}
+
+.rx-kpi-hero {
+  background:
+    radial-gradient(110% 80% at 50% -10%, rgba(16, 185, 129, 0.14) 0%, rgba(210, 248, 54, 0.06) 36%, rgba(15, 20, 28, 0) 72%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0) 45%),
+    #0F141C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 248, 54, 0.12),
+    0 14px 36px -20px rgba(0, 0, 0, 0.9);
+}
+
+.rx-brand-font {
+  font-family: "Fraunces", Georgia, "Times New Roman", serif;
+  font-variation-settings: "opsz" 48;
+  letter-spacing: -0.025em;
+}
+
+.rx-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.rx-lime-btn {
+  background: #D2F836;
+  color: #090D12;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px rgba(210, 248, 54, 0.35), 0 8px 24px -10px rgba(210, 248, 54, 0.45);
+  transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.rx-lime-btn:hover {
+  background: #DCFF4D;
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 1px rgba(210, 248, 54, 0.55), 0 12px 28px -10px rgba(210, 248, 54, 0.55);
+}
+
+.rx-lime-btn:active {
+  transform: translateY(0);
+}
+
+/* Ambient shell glow */
+.rx-shell-bg {
+  background:
+    radial-gradient(60% 45% at 72% 0%, rgba(34, 211, 238, 0.045) 0%, rgba(9, 13, 18, 0) 65%),
+    radial-gradient(45% 40% at 15% 100%, rgba(210, 248, 54, 0.028) 0%, rgba(9, 13, 18, 0) 65%),
+    #090D12;
+}
+
+/* Refined dark scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.32);
+}
+
+/* Modal & drawer entrance */
+@keyframes rxFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rxScaleIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rxSlideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.rx-animate-fade {
+  animation: rxFadeIn 160ms ease-out;
+}
+
+.rx-animate-scale {
+  animation: rxScaleIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rx-animate-slide-right {
+  animation: rxSlideInRight 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
