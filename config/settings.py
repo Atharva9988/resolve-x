@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'django_filters',
     'cloudinary_storage',
     'cloudinary',
+    'drf_spectacular',
 
     'accounts',
 ]
@@ -159,6 +160,7 @@ REST_FRAMEWORK = {
         'rest_framework.filters.SearchFilter',
         'rest_framework.filters.OrderingFilter',
     ],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
 SIMPLE_JWT = {
@@ -180,4 +182,13 @@ STORAGES = {
     'staticfiles': {
         'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
     },
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'ResolveX API',
+    'DESCRIPTION': 'Multi-tenant Helpdesk and Ticket Management API',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SERVERS': [{'url': 'http://127.0.0.1:8000', 'description': 'Local Development'}],
+    'COMPONENT_SPLIT_REQUEST': True,
 }

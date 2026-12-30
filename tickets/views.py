@@ -11,7 +11,21 @@ from tickets.models import Ticket, TicketAttachment
 from tickets.serializers import TicketSerializer, TicketAttachmentSerializer
 from .permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
 from tickets.pagination import TicketPagination
+from drf_spectacular.utils import extend_schema
 
+@extend_schema(
+    methods=['GET'],
+    operation_id='ticket_list',
+    description='Retrieve tickets belonging to the authenticated user organization.',
+    responses=TicketSerializer(many=True),
+)
+@extend_schema(
+    methods=['POST'],
+    operation_id='ticket_create',
+    description='Create a new support ticket.',
+    request=TicketSerializer,
+    responses={201: TicketSerializer},
+)
 
 class TicketListView(APIView):
 
@@ -101,6 +115,19 @@ class TicketListView(APIView):
     ordering = ['-created_at']
 
 
+@extend_schema(
+    methods=['GET'],
+    operation_id='ticket_retrieve',
+    description='Retrieve details of a specific ticket.',
+    responses=TicketSerializer,
+)
+@extend_schema(
+    methods=['PATCH'],
+    operation_id='ticket_update',
+    description='Update an existing ticket.',
+    request=TicketSerializer,
+    responses=TicketSerializer,
+)
 class TicketDetailView(APIView):
 
     def get_permissions(self):
@@ -172,6 +199,19 @@ class TicketDetailView(APIView):
             status=status.HTTP_400_BAD_REQUEST
         )
 
+@extend_schema(
+    methods=['GET'],
+    operation_id='ticket_attachment_list',
+    description='Retrieve attachments associated with a ticket.',
+    responses=TicketAttachmentSerializer(many=True),
+)
+@extend_schema(
+    methods=['POST'],
+    operation_id='ticket_attachment_create',
+    description='Upload an attachment to a ticket. Maximum file size: 10 MB.',
+    request=TicketAttachmentSerializer,
+    responses={201: TicketAttachmentSerializer},
+)
 class TicketAttachmentListCreateView(APIView):
 
     permission_classes = [IsAuthenticated]
