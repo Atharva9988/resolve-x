@@ -1,0 +1,3380 @@
+
+
+========== config\settings.py ==========
+
+
+from pathlib import Path
+import os
+from datetime import timedelta
+
+from dotenv import load_dotenv
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+load_dotenv(BASE_DIR / ".env")
+
+
+# =====================================================
+# SECURITY SETTINGS
+# =====================================================
+
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
+
+if not SECRET_KEY:
+    raise ValueError("DJANGO_SECRET_KEY is not configured.")
+
+DEBUG = os.getenv('DEBUG', 'False').lower() == 'true'
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv(
+        'ALLOWED_HOSTS',
+        '127.0.0.1,localhost'
+    ).split(',')
+    if host.strip()
+]
+
+
+# =====================================================
+# APPLICATION DEFINITION
+# =====================================================
+
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+
+    'corsheaders',
+
+    'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
+    'organizations',
+    'tickets',
+    'django_filters',
+    'cloudinary_storage',
+    'cloudinary',
+    'drf_spectacular',
+    'accounts',
+    
+]
+
+
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+]
+
+
+ROOT_URLCONF = 'config.urls'
+
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]
+
+
+WSGI_APPLICATION = 'config.wsgi.application'
+
+
+# =====================================================
+# DATABASE
+# =====================================================
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'resolvex_db',
+        'USER': 'resolvex_user',
+        'PASSWORD': os.getenv('DB_PASSWORD'),
+        'HOST': 'localhost',
+        'PORT': '5432',
+    }
+}
+
+
+# =====================================================
+# PASSWORD VALIDATION
+# =====================================================
+
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+    },
+]
+
+
+# =====================================================
+# INTERNATIONALIZATION
+# =====================================================
+
+LANGUAGE_CODE = 'en-us'
+
+TIME_ZONE = 'UTC'
+
+USE_I18N = True
+
+USE_TZ = True
+
+
+# =====================================================
+# STATIC FILES
+# =====================================================
+
+STATIC_URL = 'static/'
+
+
+# =====================================================
+# EMAIL
+# =====================================================
+
+MAILERS = {
+    'default': {
+        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    },
+}
+
+
+# =====================================================
+# CUSTOM USER MODEL
+# =====================================================
+
+AUTH_USER_MODEL = 'accounts.User'
+
+
+# =====================================================
+# DJANGO REST FRAMEWORK
+# =====================================================
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ],
+
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+
+    'DEFAULT_FILTER_BACKENDS': [
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ],
+
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+}
+
+
+# =====================================================
+# JWT CONFIGURATION
+# =====================================================
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+
+    'AUTH_HEADER_TYPES': ('Bearer',),
+
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+}
+
+
+# =====================================================
+# CLOUDINARY CONFIGURATION
+# =====================================================
+
+CLOUDINARY_STORAGE = {
+    'CLOUD_NAME': os.getenv('CLOUDINARY_CLOUD_NAME'),
+    'API_KEY': os.getenv('CLOUDINARY_API_KEY'),
+    'API_SECRET': os.getenv('CLOUDINARY_API_SECRET'),
+}
+
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'cloudinary_storage.storage.MediaCloudinaryStorage',
+    },
+
+    'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+    },
+}
+
+
+# =====================================================
+# FILE UPLOAD LIMITS
+# =====================================================
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
+
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+
+
+# =====================================================
+# API DOCUMENTATION
+# =====================================================
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'ResolveX API',
+    'DESCRIPTION': 'Multi-tenant Helpdesk and Ticket Management API',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+
+    'SERVERS': [
+        {
+            'url': 'http://127.0.0.1:8000',
+            'description': 'Local Development',
+        }
+    ],
+
+    'COMPONENT_SPLIT_REQUEST': True,
+}
+
+
+# =====================================================
+# CORS CONFIGURATION
+# =====================================================
+
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+
+
+# =====================================================
+# SECURITY HEADERS
+# =====================================================
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+
+X_FRAME_OPTIONS = 'DENY'
+
+SECURE_REFERRER_POLICY = 'same-origin'
+
+
+# Production-only settings
+if not DEBUG:
+
+    SECURE_SSL_REDIRECT = True
+
+    SESSION_COOKIE_SECURE = True
+
+    CSRF_COOKIE_SECURE = True
+
+    SECURE_HSTS_SECONDS = 31536000
+
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+
+    SECURE_HSTS_PRELOAD = True
+
+
+========== config\urls.py ==========
+
+from django.contrib import admin
+from django.urls import path, include
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularSwaggerView,
+)
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('api/auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/', include('tickets.urls')),
+    path('api/', include('accounts.urls')),
+    path('api/', include('organizations.urls')),
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui',),
+    
+]
+
+
+========== accounts\models.py ==========
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+
+class User(AbstractUser):
+    organization = models.ForeignKey('organizations.Organization', on_delete=models.SET_NULL, null=True, blank=True, related_name='members')
+
+    class Role(models.TextChoices):
+        ORG_ADMIN = 'ORG_ADMIN', 'Organization Admin'
+        MANAGER = 'MANAGER', 'Manager'
+        AGENT = 'AGENT', 'Agent'
+        CUSTOMER = 'CUSTOMER', 'Customer'
+        
+
+    role = models.CharField(
+        max_length=20,
+        choices=Role.choices,
+        default=Role.CUSTOMER
+    )
+
+    def __str__(self):
+        return self.username
+
+
+========== accounts\serializers.py ==========
+
+
+from rest_framework import serializers
+
+from .models import User
+
+
+class AgentSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = User
+
+        fields = [
+            'id',
+            'username',
+            'email',
+            'role',
+            'organization',
+        ]
+
+        read_only_fields = fields
+
+
+========== accounts\views.py ==========
+
+
+from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated, BasePermission
+
+from .models import User
+from .serializers import AgentSerializer
+
+
+class CanViewAgentDirectory(BasePermission):
+
+    def has_permission(self, request, view):
+        return (
+            request.user.is_authenticated
+            and request.user.role in [
+                User.Role.AGENT,
+                User.Role.MANAGER,
+                User.Role.ORG_ADMIN,
+            ]
+        )
+
+
+class AgentListView(generics.ListAPIView):
+
+    serializer_class = AgentSerializer
+
+    permission_classes = [
+        IsAuthenticated,
+        CanViewAgentDirectory,
+    ]
+
+    def get_queryset(self):
+
+        user = self.request.user
+
+        if not user.organization_id:
+            return User.objects.none()
+
+        return User.objects.filter(
+            organization_id=user.organization_id,
+            role__in=[
+                User.Role.ORG_ADMIN,
+                User.Role.MANAGER,
+                User.Role.AGENT,
+            ],
+            is_active=True,
+        ).order_by('id')
+
+
+========== accounts\urls.py ==========
+
+from django.urls import path
+from .views import AgentListView
+
+urlpatterns = [
+    path('agents/', AgentListView.as_view(), name='agent-list'),
+]
+
+
+========== organizations\models.py ==========
+
+from django.db import models
+
+# Create your models here.
+
+class Organization(models.Model):
+    name = models.CharField(max_length=225)
+    description = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name
+
+
+========== organizations\serializers.py ==========
+
+from rest_framework import serializers
+from .models import Organization
+
+
+class OrganizationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Organization
+        fields = ['id', 'name', 'description', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+========== organizations\views.py ==========
+
+from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated
+
+from .models import Organization
+from .serializers import OrganizationSerializer
+
+
+class OrganizationListView(generics.ListAPIView):
+    serializer_class = OrganizationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Organization.objects.filter(
+            id=self.request.user.organization_id
+        )
+
+
+class OrganizationDetailView(generics.RetrieveAPIView):
+    serializer_class = OrganizationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Organization.objects.filter(
+            id=self.request.user.organization_id
+        )
+
+
+========== organizations\urls.py ==========
+
+from django.urls import path
+from .views import OrganizationListView, OrganizationDetailView
+
+urlpatterns = [
+    path('organizations/', OrganizationListView.as_view(), name='organization-list'),
+    path('organizations/<int:pk>/', OrganizationDetailView.as_view(), name='organization-detail'),
+]
+
+
+========== tickets\models.py ==========
+
+
+from django.db import models
+from django.conf import settings
+
+
+class Ticket(models.Model):
+
+    class Status(models.TextChoices):
+        OPEN = 'open', 'Open'
+        IN_PROGRESS = 'in_progress', 'In Progress'
+        RESOLVED = 'resolved', 'Resolved'
+        CLOSED = 'closed', 'Closed'
+
+    class Priority(models.TextChoices):
+        LOW = 'low', 'Low'
+        MEDIUM = 'medium', 'Medium'
+        HIGH = 'high', 'High'
+        URGENT = 'urgent', 'Urgent'
+
+    title = models.CharField(max_length=255)
+    description = models.TextField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN )
+    priority = models.CharField( max_length=20, choices=Priority.choices, default=Priority.MEDIUM )
+    organization = models.ForeignKey('organizations.Organization', on_delete=models.CASCADE, related_name='tickets')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='created_tickets')
+    assigned_to = models.ForeignKey( settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_tickets')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.title
+
+class TicketAttachment(models.Model):
+    ticket = models.ForeignKey(
+        Ticket,
+        on_delete=models.CASCADE,
+        related_name='attachments'
+    )
+
+    file = models.FileField(
+        upload_to='ticket_attachments/'
+    )
+
+    original_filename = models.CharField(max_length=255)
+
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='uploaded_attachments'
+    )
+
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.original_filename
+
+
+========== tickets\serializers.py ==========
+
+
+from pathlib import Path
+from zipfile import ZipFile, BadZipFile
+
+from rest_framework import serializers
+
+from .models import Ticket, TicketAttachment
+
+
+class TicketSerializer(serializers.ModelSerializer):
+
+    def validate_assigned_to(self, value):
+        if value is None:
+            return value
+
+        request = self.context.get('request')
+
+        if not request:
+            raise serializers.ValidationError(
+                "Request context is required."
+            )
+
+        user = request.user
+
+        if user.role not in [
+            user.Role.MANAGER,
+            user.Role.ORG_ADMIN,
+        ]:
+            raise serializers.ValidationError(
+                "Only managers and organization admins can assign tickets."
+            )
+
+        organization_id = (
+            self.instance.organization_id
+            if self.instance
+            else user.organization_id
+        )
+
+        if value.organization_id != organization_id:
+            raise serializers.ValidationError(
+                "Agent must belong to the same organization."
+            )
+
+        if value.role != value.Role.AGENT:
+            raise serializers.ValidationError(
+                "Tickets can only be assigned to agents."
+            )
+
+        if not value.is_active:
+            raise serializers.ValidationError(
+                "Cannot assign tickets to inactive agents."
+            )
+
+        return value
+
+    def validate_status(self, value):
+        if not self.instance:
+            if value != Ticket.Status.OPEN:
+                raise serializers.ValidationError(
+                    "New tickets must start with open status."
+                )
+            return value
+
+        current_status = self.instance.status
+
+        allowed_transitions = {
+            Ticket.Status.OPEN: [
+                Ticket.Status.IN_PROGRESS,
+            ],
+            Ticket.Status.IN_PROGRESS: [
+                Ticket.Status.RESOLVED,
+            ],
+            Ticket.Status.RESOLVED: [
+                Ticket.Status.IN_PROGRESS,
+                Ticket.Status.CLOSED,
+            ],
+            Ticket.Status.CLOSED: [],
+        }
+
+        if value != current_status and value not in allowed_transitions.get(
+            current_status, []
+        ):
+            raise serializers.ValidationError(
+                f"Cannot change status from {current_status} to {value}."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+
+        if not request:
+            raise serializers.ValidationError(
+                "Request context is required."
+            )
+
+        user = request.user
+
+        protected_fields = {
+            'id',
+            'organization',
+            'created_by',
+            'created_at',
+            'updated_at',
+        }
+
+        submitted_fields = set(self.initial_data.keys())
+        invalid_fields = submitted_fields.intersection(protected_fields)
+
+        if invalid_fields:
+            raise serializers.ValidationError({
+                field: "This field cannot be modified directly."
+                for field in invalid_fields
+            })
+
+        # Customers cannot assign tickets or choose an initial status.
+        if user.role == user.Role.CUSTOMER:
+            if 'assigned_to' in submitted_fields:
+                raise serializers.ValidationError({
+                    'assigned_to': "Customers cannot assign tickets."
+                })
+
+            if 'status' in submitted_fields:
+                raise serializers.ValidationError({
+                    'status': "New tickets must use the default open status."
+                })
+
+        # Agents can only change ticket status.
+        if user.role == user.Role.AGENT and self.instance:
+            allowed_fields = {'status'}
+
+            invalid_updates = submitted_fields - allowed_fields
+
+            if invalid_updates:
+                raise serializers.ValidationError({
+                    field: "Agents can only update ticket status."
+                    for field in invalid_updates
+                })
+
+        return attrs
+
+    class Meta:
+        model = Ticket
+
+        fields = (
+            'id',
+            'title',
+            'description',
+            'status',
+            'priority',
+            'organization',
+            'created_by',
+            'assigned_to',
+            'created_at',
+            'updated_at',
+        )
+
+        read_only_fields = (
+            'id',
+            'created_at',
+            'created_by',
+            'updated_at',
+            'organization',
+        )
+
+
+class TicketAttachmentSerializer(serializers.ModelSerializer):
+
+    ALLOWED_EXTENSIONS = {
+        '.pdf',
+        '.png',
+        '.jpg',
+        '.jpeg',
+        '.txt',
+        '.docx',
+    }
+
+    def validate_file(self, value):
+
+        if value.size > 10 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "File size cannot exceed 10 MB."
+            )
+
+        extension = Path(value.name).suffix.lower()
+
+        if extension not in self.ALLOWED_EXTENSIONS:
+            raise serializers.ValidationError(
+                "Unsupported file extension."
+            )
+
+        value.seek(0)
+        file_header = value.read(16)
+        value.seek(0)
+
+        if extension == '.pdf':
+            if not file_header.startswith(b'%PDF-'):
+                raise serializers.ValidationError(
+                    "Invalid PDF file."
+                )
+
+        elif extension == '.png':
+            if not file_header.startswith(b'\x89PNG\r\n\x1a\n'):
+                raise serializers.ValidationError(
+                    "Invalid PNG file."
+                )
+
+        elif extension in {'.jpg', '.jpeg'}:
+            if not file_header.startswith(b'\xff\xd8\xff'):
+                raise serializers.ValidationError(
+                    "Invalid JPEG file."
+                )
+
+        elif extension == '.docx':
+            try:
+                value.seek(0)
+
+                with ZipFile(value) as archive:
+                    if 'word/document.xml' not in archive.namelist():
+                        raise serializers.ValidationError(
+                            "Invalid DOCX file."
+                        )
+
+            except (BadZipFile, OSError):
+                raise serializers.ValidationError(
+                    "Invalid DOCX file."
+                )
+
+            finally:
+                value.seek(0)
+
+        elif extension == '.txt':
+            try:
+                value.seek(0)
+                content = value.read()
+
+                if b'\x00' in content:
+                    raise serializers.ValidationError(
+                        "Invalid text file."
+                    )
+
+                content.decode('utf-8')
+
+            except UnicodeDecodeError:
+                raise serializers.ValidationError(
+                    "Text file must use UTF-8 encoding."
+                )
+
+            finally:
+                value.seek(0)
+
+        return value
+
+    class Meta:
+        model = TicketAttachment
+
+        fields = '__all__'
+
+        read_only_fields = (
+            'id',
+            'ticket',
+            'original_filename',
+            'uploaded_by',
+            'uploaded_at',
+        )
+
+
+========== tickets\views.py ==========
+
+
+from django.shortcuts import get_object_or_404
+
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.filters import SearchFilter, OrderingFilter
+
+from .models import Ticket, TicketAttachment
+from .serializers import TicketSerializer, TicketAttachmentSerializer
+from .pagination import TicketPagination
+
+from .permissions import (
+    IsCustomer,
+    IsAgent,
+    IsManager,
+    IsOrgAdmin,
+    HasOrganization,
+)
+
+from drf_spectacular.utils import extend_schema
+
+
+def get_user_tickets(user):
+    if not user.organization_id:
+        raise NotFound(
+            "User is not associated with any organization."
+        )
+
+    tickets = Ticket.objects.filter(
+        organization_id=user.organization_id
+    )
+
+    if user.role == user.Role.CUSTOMER:
+        return tickets.filter(created_by=user)
+
+    if user.role == user.Role.AGENT:
+        return tickets.filter(assigned_to=user)
+
+    if user.role in [
+        user.Role.MANAGER,
+        user.Role.ORG_ADMIN,
+    ]:
+        return tickets
+
+    raise PermissionDenied(
+        "You do not have permission to access tickets."
+    )
+
+
+class TicketListView(APIView):
+
+    filter_backends = [
+        DjangoFilterBackend,
+        SearchFilter,
+        OrderingFilter,
+    ]
+
+    filterset_fields = [
+        'status',
+        'priority',
+        'assigned_to',
+    ]
+
+    search_fields = [
+        'title',
+        'description',
+    ]
+
+    ordering_fields = [
+        'created_at',
+        'updated_at',
+        'priority',
+    ]
+
+    ordering = ['-created_at']
+
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)(),
+            ]
+
+        if self.request.method == 'POST':
+            return [
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsManager | IsOrgAdmin)(),
+            ]
+
+        return [IsAuthenticated()]
+
+    @extend_schema(
+        operation_id='ticket_list',
+        description='Retrieve tickets visible to the authenticated user.',
+        responses=TicketSerializer(many=True),
+    )
+    def get(self, request):
+
+        tickets = get_user_tickets(request.user)
+
+        for backend in self.filter_backends:
+            tickets = backend().filter_queryset(
+                request,
+                tickets,
+                self
+            )
+
+        paginator = TicketPagination()
+
+        page = paginator.paginate_queryset(
+            tickets,
+            request,
+            view=self
+        )
+
+        serializer = TicketSerializer(
+            page,
+            many=True,
+            context={'request': request},
+        )
+
+        return paginator.get_paginated_response(
+            serializer.data
+        )
+
+    @extend_schema(
+        operation_id='ticket_create',
+        description='Create a support ticket.',
+        request=TicketSerializer,
+        responses={201: TicketSerializer},
+    )
+    def post(self, request):
+
+        serializer = TicketSerializer(
+            data=request.data,
+            context={'request': request},
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(
+            created_by=request.user,
+            organization=request.user.organization,
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TicketDetailView(APIView):
+
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)(),
+            ]
+
+        if self.request.method == 'PATCH':
+            return [
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsAgent | IsManager | IsOrgAdmin)(),
+            ]
+
+        return [IsAuthenticated()]
+
+    def get_object(self, pk):
+
+        tickets = get_user_tickets(self.request.user)
+
+        return get_object_or_404(
+            tickets,
+            pk=pk,
+        )
+
+    @extend_schema(
+        operation_id='ticket_retrieve',
+        description='Retrieve ticket details.',
+        responses=TicketSerializer,
+    )
+    def get(self, request, pk):
+
+        ticket = self.get_object(pk)
+
+        serializer = TicketSerializer(
+            ticket,
+            context={'request': request},
+        )
+
+        return Response(serializer.data)
+
+    @extend_schema(
+        operation_id='ticket_update',
+        description='Update a ticket.',
+        request=TicketSerializer,
+        responses=TicketSerializer,
+    )
+    def patch(self, request, pk):
+
+        ticket = self.get_object(pk)
+
+        serializer = TicketSerializer(
+            ticket,
+            data=request.data,
+            partial=True,
+            context={'request': request},
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save()
+
+        return Response(serializer.data)
+
+
+class TicketAttachmentListCreateView(APIView):
+
+    def get_permissions(self):
+        if self.request.method in ['GET', 'POST']:
+            return [
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)(),
+            ]
+
+        return [IsAuthenticated()]
+
+    def get_ticket(self, pk):
+
+        tickets = get_user_tickets(self.request.user)
+
+        return get_object_or_404(
+            tickets,
+            pk=pk,
+        )
+
+    @extend_schema(
+        operation_id='ticket_attachment_list',
+        description='Retrieve ticket attachments.',
+        responses=TicketAttachmentSerializer(many=True),
+    )
+    def get(self, request, pk):
+
+        ticket = self.get_ticket(pk)
+
+        attachments = TicketAttachment.objects.filter(
+            ticket=ticket
+        )
+
+        serializer = TicketAttachmentSerializer(
+            attachments,
+            many=True,
+        )
+
+        return Response(serializer.data)
+
+    @extend_schema(
+        operation_id='ticket_attachment_create',
+        description='Upload an attachment to a ticket. Maximum file size: 10 MB.',
+        request=TicketAttachmentSerializer,
+        responses={201: TicketAttachmentSerializer},
+    )
+    def post(self, request, pk):
+
+        ticket = self.get_ticket(pk)
+
+        uploaded_file = request.FILES.get('file')
+
+        if not uploaded_file:
+            return Response(
+                {"error": "Please upload a file."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if uploaded_file.size > 10 * 1024 * 1024:
+            return Response(
+                {"error": "File size cannot exceed 10 MB."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = TicketAttachmentSerializer(
+            data=request.data,
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(
+            ticket=ticket,
+            uploaded_by=request.user,
+            original_filename=uploaded_file.name,
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+========== tickets\permissions.py ==========
+
+
+from rest_framework.permissions import BasePermission
+
+
+class IsCustomer(BasePermission):
+    def has_permission(self, request, view):
+        return (
+            request.user.is_authenticated
+            and request.user.role == request.user.Role.CUSTOMER
+        )
+
+
+class IsAgent(BasePermission):
+    def has_permission(self, request, view):
+        return (
+            request.user.is_authenticated
+            and request.user.role == request.user.Role.AGENT
+        )
+
+
+class IsManager(BasePermission):
+    def has_permission(self, request, view):
+        return (
+            request.user.is_authenticated
+            and request.user.role == request.user.Role.MANAGER
+        )
+
+
+class IsOrgAdmin(BasePermission):
+    def has_permission(self, request, view):
+        return (
+            request.user.is_authenticated
+            and request.user.role == request.user.Role.ORG_ADMIN
+        )
+
+
+class HasOrganization(BasePermission):
+    message = "You must belong to an organization to access this resource."
+
+    def has_permission(self, request, view):
+        return (
+            request.user.is_authenticated
+            and request.user.organization_id is not None
+        )
+
+
+========== tickets\pagination.py ==========
+
+from rest_framework.pagination import PageNumberPagination
+
+
+class TicketPagination(PageNumberPagination):
+    page_size = 5
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+
+========== tickets\urls.py ==========
+
+from django.urls import path
+from tickets.views import TicketDetailView, TicketListView, TicketAttachmentListCreateView
+
+urlpatterns = [
+    path('tickets/', TicketListView.as_view(), name='ticket-list'),
+    path('tickets/<int:pk>/', TicketDetailView.as_view(), name='ticket-detail'),
+    path(
+    'tickets/<int:pk>/attachments/',TicketAttachmentListCreateView.as_view(),name='ticket-attachments'),
+    ]
+
+
+========== frontend\src\App.jsx ==========
+
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HelpdeskProvider } from './context/HelpdeskContext'
+import DashboardLayout from './layouts/DashboardLayout'
+import Dashboard from './pages/Dashboard'
+import TicketsPage from './pages/TicketsPage'
+import OrganizationsPage from './pages/OrganizationsPage'
+import AnalyticsPage from './pages/AnalyticsPage'
+import TeamsPage from './pages/TeamsPage'
+import ApiIntegrationPage from './pages/ApiIntegrationPage'
+import SettingsPage from './pages/SettingsPage'
+
+export default function App() {
+  return (
+    <HelpdeskProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<DashboardLayout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="/tickets" element={<TicketsPage />} />
+            <Route path="/organizations" element={<OrganizationsPage />} />
+            <Route path="/analytics" element={<AnalyticsPage />} />
+            <Route path="/teams" element={<TeamsPage />} />
+            <Route path="/api-status" element={<ApiIntegrationPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </HelpdeskProvider>
+  )
+}
+
+
+========== frontend\src\main.jsx ==========
+
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.jsx'
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+
+========== frontend\src\context\HelpdeskContext.jsx ==========
+
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+
+import {
+  CURRENT_USER,
+  INITIAL_MOCK_TICKETS,
+  INITIAL_NOTIFICATIONS,
+  MOCK_AGENTS,
+  MOCK_ORGANIZATIONS,
+} from '../data/mockTickets'
+
+import {
+  getApiBaseUrl,
+  getTokens,
+  setApiBaseUrl,
+  STORAGE_KEYS,
+} from '../services/api'
+
+import {
+  getStoredProfile,
+  loginWithJwt,
+  logoutJwt,
+} from '../services/authService'
+
+import {
+  createTicket as apiCreateTicket,
+  fetchTicketAttachments,
+  fetchTickets as apiFetchTickets,
+  updateTicket as apiUpdateTicket,
+  uploadTicketAttachment as apiUploadAttachment,
+} from '../services/ticketService'
+
+import {
+  fetchOrganizations as apiFetchOrganizations,
+} from '../services/organizationService'
+
+import {
+  fetchAgents as apiFetchAgents,
+} from '../services/agentService'
+
+import {
+  extractApiError,
+  formatTicketCode,
+} from '../utils/formatters'
+
+
+const HelpdeskContext = createContext(null)
+
+
+export function HelpdeskProvider({ children }) {
+  // API mode
+  const [apiMode, setApiModeState] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.API_MODE) === 'live'
+        ? 'live'
+        : 'mock'
+    } catch {
+      return 'mock'
+    }
+  })
+
+  const [apiUrl, setApiUrlState] = useState(() => getApiBaseUrl())
+
+  // Authentication
+  const [authProfile, setAuthProfile] = useState(() => getStoredProfile())
+  const [hasToken, setHasToken] = useState(() => Boolean(getTokens().access))
+
+  // Application data
+  const [tickets, setTickets] = useState(INITIAL_MOCK_TICKETS)
+  const [organizations, setOrganizations] = useState(MOCK_ORGANIZATIONS)
+  const [agents, setAgents] = useState(MOCK_AGENTS)
+
+  const [loadingTickets, setLoadingTickets] = useState(false)
+  const [apiError, setApiError] = useState(null)
+
+  // Filters and notifications
+  const [selectedOrgId, setSelectedOrgId] = useState('all')
+  const [globalSearch, setGlobalSearch] = useState('')
+  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS)
+
+  // Modals and active ticket
+  const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
+  const [activeTicketId, setActiveTicketId] = useState(null)
+
+  // Toast notifications
+  const [toasts, setToasts] = useState([])
+
+  // Workspace preferences
+  const [slaAlerts, setSlaAlerts] = useState(() => {
+    try {
+      return localStorage.getItem('resolvex_sla_alerts') !== 'false'
+    } catch {
+      return true
+    }
+  })
+
+  const [soundAlerts, setSoundAlerts] = useState(() => {
+    try {
+      return localStorage.getItem('resolvex_sound_alerts') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  // Prevent repeated SLA warnings for the same ticket.
+  const notifiedSlaTickets = useRef(new Set())
+
+
+  // Toast management
+  const pushToast = useCallback((message, tone = 'success') => {
+    const id = `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`
+
+    setToasts((prev) => [...prev, { id, message, tone }])
+
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id))
+    }, 3600)
+  }, [])
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id))
+  }, [])
+
+
+  // Workspace preference updates
+  const updateSlaAlerts = useCallback((enabled) => {
+    setSlaAlerts(enabled)
+
+    try {
+      localStorage.setItem('resolvex_sla_alerts', String(enabled))
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
+
+  const updateSoundAlerts = useCallback((enabled) => {
+    setSoundAlerts(enabled)
+
+    try {
+      localStorage.setItem('resolvex_sound_alerts', String(enabled))
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
+
+
+  // Audio notification for urgent tickets
+  const playUrgentTicketSound = useCallback(() => {
+    if (!soundAlerts) return
+
+    try {
+      const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext
+
+      if (!AudioContextClass) return
+
+      const audioContext = new AudioContextClass()
+      const oscillator = audioContext.createOscillator()
+      const gainNode = audioContext.createGain()
+
+      oscillator.type = 'sine'
+      oscillator.frequency.value = 880
+
+      gainNode.gain.setValueAtTime(0.15, audioContext.currentTime)
+
+      gainNode.gain.exponentialRampToValueAtTime(
+        0.001,
+        audioContext.currentTime + 0.3
+      )
+
+      oscillator.connect(gainNode)
+      gainNode.connect(audioContext.destination)
+
+      oscillator.start()
+      oscillator.stop(audioContext.currentTime + 0.3)
+
+      oscillator.onended = () => {
+        audioContext.close()
+      }
+    } catch {
+      // Browser may block audio playback.
+    }
+  }, [soundAlerts])
+
+
+  // SLA risk notifications
+  useEffect(() => {
+    if (!slaAlerts) return
+
+    tickets.forEach((ticket) => {
+      const isActive =
+        ticket.status !== 'resolved' &&
+        ticket.status !== 'closed'
+
+      const isAtRisk =
+        Number(ticket.slaMinutes) > 0 &&
+        Number(ticket.slaMinutes) <= 30
+
+      if (
+        isActive &&
+        isAtRisk &&
+        !notifiedSlaTickets.current.has(ticket.id)
+      ) {
+        notifiedSlaTickets.current.add(ticket.id)
+
+        pushToast(
+          `SLA breach risk: ${ticket.code || formatTicketCode(ticket.id)}`,
+          'info'
+        )
+      }
+    })
+  }, [tickets, slaAlerts, pushToast])
+
+
+  // API mode
+  const setApiMode = useCallback(
+    (mode) => {
+      const next = mode === 'live' ? 'live' : 'mock'
+
+      setApiModeState(next)
+      setApiError(null)
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.API_MODE, next)
+      } catch {
+        // Ignore storage errors
+      }
+
+      if (next === 'mock') {
+        setTickets(INITIAL_MOCK_TICKETS)
+        setOrganizations(MOCK_ORGANIZATIONS)
+        setAgents(MOCK_AGENTS)
+
+        pushToast('Switched to Mock Data mode.', 'info')
+      } else {
+        pushToast('Live DRF API mode enabled.', 'info')
+      }
+    },
+    [pushToast]
+  )
+
+
+  // API URL
+  const updateApiUrl = useCallback(
+    (nextUrl) => {
+      const normalized = setApiBaseUrl(nextUrl)
+
+      setApiUrlState(normalized)
+
+      pushToast(`API base URL set to ${normalized}`, 'success')
+    },
+    [pushToast]
+  )
+
+
+  // Fetch live tickets manually
+  const loadLiveTickets = useCallback(async () => {
+    if (!getTokens().access) {
+      setApiError(
+        'Authenticate with a JWT token to load tickets from the Django backend.'
+      )
+      return
+    }
+
+    setLoadingTickets(true)
+    setApiError(null)
+
+    try {
+      const data = await apiFetchTickets({ page_size: 50 })
+      const list = Array.isArray(data) ? data : data?.results || []
+
+      setTickets(
+        list.map((t) => ({
+          ...t,
+          code: formatTicketCode(t.id),
+          slaMinutes:
+            t.status === 'resolved' || t.status === 'closed' ? 0 : 120,
+          activityCount: 1,
+          attachments: [],
+        }))
+      )
+    } catch (error) {
+      setApiError(extractApiError(error))
+    } finally {
+      setLoadingTickets(false)
+    }
+  }, [])
+
+
+  // Automatic live ticket fetching
+  useEffect(() => {
+    if (apiMode !== 'live' || !hasToken || !getTokens().access) return
+
+    let cancelled = false
+
+    apiFetchTickets({ page_size: 50 })
+      .then((data) => {
+        if (cancelled) return
+
+        const list = Array.isArray(data) ? data : data?.results || []
+
+        setTickets(
+          list.map((t) => ({
+            ...t,
+            code: formatTicketCode(t.id),
+            slaMinutes:
+              t.status === 'resolved' || t.status === 'closed' ? 0 : 120,
+            activityCount: 1,
+            attachments: [],
+          }))
+        )
+
+        setApiError(null)
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setApiError(extractApiError(error))
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [apiMode, hasToken])
+
+
+  // Fetch organizations
+  useEffect(() => {
+    if (apiMode !== 'live' || !hasToken || !getTokens().access) return
+
+    let cancelled = false
+
+    apiFetchOrganizations()
+      .then((data) => {
+        if (cancelled) return
+
+        const list = Array.isArray(data) ? data : data?.results || []
+
+        setOrganizations(list)
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setApiError(extractApiError(error))
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [apiMode, hasToken])
+
+
+  // Fetch agents
+  useEffect(() => {
+    if (apiMode !== 'live' || !hasToken || !getTokens().access) return
+
+    let cancelled = false
+
+    apiFetchAgents()
+      .then((data) => {
+        if (cancelled) return
+
+        const list = Array.isArray(data) ? data : data?.results || []
+
+        setAgents(
+          list.map((agent) => ({
+            ...agent,
+            name: agent.username,
+            team: agent.role.replaceAll('_', ' '),
+            capacity: null,
+            resolvedToday: null,
+            avgResponseMin: null,
+          }))
+        )
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setApiError(extractApiError(error))
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [apiMode, hasToken])
+
+
+  // Sign in
+  const signIn = useCallback(
+    async ({ username, password }) => {
+      const { profile } = await loginWithJwt({ username, password })
+
+      setAuthProfile(profile)
+      setHasToken(true)
+      setApiModeState('live')
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.API_MODE, 'live')
+      } catch {
+        // Ignore storage errors
+      }
+
+      pushToast(`Signed in as ${username} via SimpleJWT.`, 'success')
+
+      setIsAuthModalOpen(false)
+    },
+    [pushToast]
+  )
+
+
+  // Sign out
+  const signOut = useCallback(() => {
+    logoutJwt()
+
+    setAuthProfile(null)
+    setHasToken(false)
+    setApiModeState('mock')
+
+    try {
+      localStorage.setItem(STORAGE_KEYS.API_MODE, 'mock')
+    } catch {
+      // Ignore storage errors
+    }
+
+    setTickets(INITIAL_MOCK_TICKETS)
+    setOrganizations(MOCK_ORGANIZATIONS)
+    setAgents(MOCK_AGENTS)
+
+    pushToast('Signed out and returned to Mock Data mode.', 'info')
+  }, [pushToast])
+
+
+  // Create ticket
+  const createTicket = useCallback(
+    async ({
+      title,
+      description,
+      priority,
+      organizationId,
+      assignedTo,
+      file,
+    }) => {
+      // Live API mode
+      if (apiMode === 'live' && hasToken) {
+        const created = await apiCreateTicket({
+          title,
+          description,
+          priority,
+          ...(assignedTo ? { assigned_to: Number(assignedTo) } : {}),
+        })
+
+        let attachments = []
+
+        if (file) {
+          const uploaded = await apiUploadAttachment(created.id, file)
+          attachments = [uploaded]
+        }
+
+        const normalized = {
+          ...created,
+          code: formatTicketCode(created.id),
+          slaMinutes:
+            priority === 'urgent' ? 45 : priority === 'high' ? 120 : 240,
+          activityCount: 1,
+          attachments,
+        }
+
+        setTickets((prev) => [normalized, ...prev])
+
+        if (priority === 'urgent') {
+          playUrgentTicketSound()
+        }
+
+        pushToast(
+          `Created ${normalized.code} on DRF backend.`,
+          'success'
+        )
+
+        return normalized
+      }
+
+
+      // Mock mode
+      const nextId =
+        tickets.reduce(
+          (max, t) => Math.max(max, Number(t.id) || 0),
+          92
+        ) + 1
+
+      const nowIso = new Date().toISOString()
+
+      const newTicket = {
+        id: nextId,
+        code: formatTicketCode(nextId),
+        title: title.trim(),
+        description: description.trim(),
+        organization: Number(organizationId) || 1,
+        priority,
+        status: 'open',
+        created_by: CURRENT_USER.id,
+        assigned_to: assignedTo ? Number(assignedTo) : null,
+        created_at: nowIso,
+        updated_at: nowIso,
+
+        slaMinutes:
+          priority === 'urgent'
+            ? 45
+            : priority === 'high'
+              ? 120
+              : priority === 'medium'
+                ? 240
+                : 360,
+
+        activityCount: 1,
+
+        attachments: file
+          ? [
+              {
+                id: Date.now(),
+                original_filename: file.name,
+                file_size: file.size,
+                uploaded_at: nowIso,
+                uploaded_by: CURRENT_USER.name,
+              },
+            ]
+          : [],
+      }
+
+      setTickets((prev) => [newTicket, ...prev])
+
+      if (priority === 'urgent') {
+        playUrgentTicketSound()
+      }
+
+      setNotifications((prev) => [
+        {
+          id: `n-${Date.now()}`,
+          title: `New ${priority} ticket ${newTicket.code}`,
+          body: newTicket.title,
+          time: 'Just now',
+          type: priority === 'urgent' ? 'urgent' : 'info',
+          read: false,
+          ticketId: newTicket.id,
+        },
+        ...prev,
+      ])
+
+      pushToast(`Ticket ${newTicket.code} created.`, 'success')
+
+      return newTicket
+    },
+    [
+      apiMode,
+      hasToken,
+      tickets,
+      pushToast,
+      playUrgentTicketSound,
+    ]
+  )
+
+
+  // Update ticket
+  const updateTicket = useCallback(
+    async (ticketId, patch) => {
+      if (apiMode === 'live' && hasToken) {
+        const updated = await apiUpdateTicket(ticketId, patch)
+
+        setTickets((prev) =>
+          prev.map((t) =>
+            t.id === ticketId
+              ? {
+                  ...t,
+                  ...updated,
+                  updated_at:
+                    updated.updated_at || new Date().toISOString(),
+                }
+              : t
+          )
+        )
+
+        pushToast(
+          `Updated ${formatTicketCode(ticketId)}.`,
+          'success'
+        )
+
+        return updated
+      }
+
+      const nowIso = new Date().toISOString()
+
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId
+            ? {
+                ...t,
+                ...patch,
+                updated_at: nowIso,
+                activityCount: (t.activityCount || 1) + 1,
+
+                slaMinutes:
+                  patch.status === 'resolved' || patch.status === 'closed'
+                    ? 0
+                    : t.slaMinutes,
+              }
+            : t
+        )
+      )
+
+      pushToast(
+        `Ticket ${formatTicketCode(ticketId)} updated.`,
+        'success'
+      )
+
+      return patch
+    },
+    [apiMode, hasToken, pushToast]
+  )
+
+
+  // Load ticket attachments
+  const loadAttachmentsForTicket = useCallback(
+    async (ticketId) => {
+      if (apiMode !== 'live' || !hasToken) return
+
+      try {
+        const data = await fetchTicketAttachments(ticketId)
+
+        setTickets((prev) =>
+          prev.map((t) =>
+            t.id === ticketId
+              ? { ...t, attachments: data }
+              : t
+          )
+        )
+      } catch {
+        // Ignore silent fetch error in drawer
+      }
+    },
+    [apiMode, hasToken]
+  )
+
+
+  // Add attachment
+  const addAttachmentToTicket = useCallback(
+    async (ticketId, file) => {
+      if (apiMode === 'live' && hasToken) {
+        const created = await apiUploadAttachment(ticketId, file)
+
+        setTickets((prev) =>
+          prev.map((t) =>
+            t.id === ticketId
+              ? {
+                  ...t,
+                  attachments: [...(t.attachments || []), created],
+                }
+              : t
+          )
+        )
+
+        pushToast(`Uploaded ${file.name} via Cloudinary.`, 'success')
+
+        return created
+      }
+
+      const mockAttachment = {
+        id: Date.now(),
+        original_filename: file.name,
+        file_size: file.size,
+        uploaded_at: new Date().toISOString(),
+        uploaded_by: CURRENT_USER.name,
+      }
+
+      setTickets((prev) =>
+        prev.map((t) =>
+          t.id === ticketId
+            ? {
+                ...t,
+                activityCount: (t.activityCount || 1) + 1,
+                attachments: [
+                  ...(t.attachments || []),
+                  mockAttachment,
+                ],
+              }
+            : t
+        )
+      )
+
+      pushToast(`Attached ${file.name} (mock mode).`, 'success')
+
+      return mockAttachment
+    },
+    [apiMode, hasToken, pushToast]
+  )
+
+
+  // Notification actions
+  const markAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) =>
+      prev.map((n) => ({ ...n, read: true }))
+    )
+  }, [])
+
+  const markNotificationRead = useCallback((id) => {
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.id === id ? { ...n, read: true } : n
+      )
+    )
+  }, [])
+
+
+  // Organization lookup
+  const orgMap = useMemo(() => {
+    const map = {}
+
+    organizations.forEach((o) => {
+      map[o.id] = o
+    })
+
+    return map
+  }, [organizations])
+
+
+  // Agent lookup
+  const agentMap = useMemo(() => {
+    const map = {}
+
+    agents.forEach((a) => {
+      map[a.id] = a
+    })
+
+    return map
+  }, [agents])
+
+
+  // Organization-scoped tickets
+  const orgScopedTickets = useMemo(() => {
+    if (selectedOrgId === 'all') return tickets
+
+    return tickets.filter(
+      (t) => String(t.organization) === String(selectedOrgId)
+    )
+  }, [tickets, selectedOrgId])
+
+
+  // Active ticket
+  const activeTicket = useMemo(
+    () => tickets.find((t) => t.id === activeTicketId) || null,
+    [tickets, activeTicketId]
+  )
+
+
+  // Unread notifications
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  )
+
+
+  // Dashboard KPI statistics
+  const kpiStats = useMemo(() => {
+    const base = orgScopedTickets
+
+    const openCount = base.filter(
+      (t) => t.status === 'open' || t.status === 'in_progress'
+    ).length
+
+    const urgentCount = base.filter(
+      (t) =>
+        t.priority === 'urgent' &&
+        t.status !== 'closed' &&
+        t.status !== 'resolved'
+    ).length
+
+    const resolvedCount = base.filter(
+      (t) =>
+        t.status === 'resolved' || t.status === 'closed'
+    ).length
+
+    const unassignedCount = base.filter(
+      (t) =>
+        !t.assigned_to &&
+        t.status !== 'closed' &&
+        t.status !== 'resolved'
+    ).length
+
+    const selectedOrg =
+      selectedOrgId === 'all'
+        ? null
+        : orgMap[Number(selectedOrgId)]
+
+    const activeOrgsCount = selectedOrg ? 1 : organizations.length
+
+    const slaCompliance = selectedOrg
+      ? selectedOrg.slaCurrent
+      : 99.1
+
+    const breachRisk = base.filter(
+      (t) =>
+        t.slaMinutes > 0 &&
+        t.slaMinutes <= 45 &&
+        t.status !== 'resolved' &&
+        t.status !== 'closed'
+    ).length
+
+    return {
+      activeOrgsCount,
+      openCount,
+      urgentCount,
+      resolvedCount,
+      unassignedCount,
+      totalCount: base.length,
+      slaCompliance,
+      breachRisk,
+      avgResolutionText: apiMode === 'live' ? '—' : '14m 22s',
+    }
+  }, [
+    orgScopedTickets,
+    selectedOrgId,
+    orgMap,
+    apiMode,
+    organizations,
+  ])
+
+
+  // Context value
+  const value = useMemo(
+    () => ({
+      currentUser: authProfile
+        ? {
+            ...CURRENT_USER,
+            username: authProfile.username,
+            name: authProfile.username,
+          }
+        : CURRENT_USER,
+
+      organizations,
+      agents,
+      orgMap,
+      agentMap,
+
+      tickets,
+      orgScopedTickets,
+      loadingTickets,
+      apiError,
+
+      apiMode,
+      apiUrl,
+      hasToken,
+
+      setApiMode,
+      updateApiUrl,
+      loadLiveTickets,
+
+      signIn,
+      signOut,
+
+      selectedOrgId,
+      setSelectedOrgId,
+
+      globalSearch,
+      setGlobalSearch,
+
+      notifications,
+      unreadCount,
+      markAllNotificationsRead,
+      markNotificationRead,
+
+      isNewTicketOpen,
+      setIsNewTicketOpen,
+
+      isAuthModalOpen,
+      setIsAuthModalOpen,
+
+      activeTicket,
+      activeTicketId,
+      setActiveTicketId,
+
+      createTicket,
+      updateTicket,
+      loadAttachmentsForTicket,
+      addAttachmentToTicket,
+
+      kpiStats,
+
+      toasts,
+      pushToast,
+      dismissToast,
+
+      // Workspace preferences
+      slaAlerts,
+      soundAlerts,
+      updateSlaAlerts,
+      updateSoundAlerts,
+    }),
+    [
+      authProfile,
+      organizations,
+      agents,
+      orgMap,
+      agentMap,
+      tickets,
+      orgScopedTickets,
+      loadingTickets,
+      apiError,
+      apiMode,
+      apiUrl,
+      hasToken,
+      setApiMode,
+      updateApiUrl,
+      loadLiveTickets,
+      signIn,
+      signOut,
+      selectedOrgId,
+      globalSearch,
+      notifications,
+      unreadCount,
+      markAllNotificationsRead,
+      markNotificationRead,
+      isNewTicketOpen,
+      isAuthModalOpen,
+      activeTicket,
+      activeTicketId,
+      createTicket,
+      updateTicket,
+      loadAttachmentsForTicket,
+      addAttachmentToTicket,
+      kpiStats,
+      toasts,
+      pushToast,
+      dismissToast,
+      slaAlerts,
+      soundAlerts,
+      updateSlaAlerts,
+      updateSoundAlerts,
+    ]
+  )
+
+  return (
+    <HelpdeskContext.Provider value={value}>
+      {children}
+    </HelpdeskContext.Provider>
+  )
+}
+
+
+// Custom hook
+// eslint-disable-next-line react-refresh/only-export-components
+export function useHelpdesk() {
+  const ctx = useContext(HelpdeskContext)
+
+  if (!ctx) {
+    throw new Error('useHelpdesk must be used within HelpdeskProvider')
+  }
+
+  return ctx
+}
+
+
+========== frontend\src\services\api.js ==========
+
+
+import axios from 'axios'
+
+const DEFAULT_API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+
+export const STORAGE_KEYS = {
+  ACCESS_TOKEN: 'resolvex_access_token',
+  REFRESH_TOKEN: 'resolvex_refresh_token',
+  API_BASE_URL: 'resolvex_api_base_url',
+  API_MODE: 'resolvex_api_mode',
+  USER_PROFILE: 'resolvex_user_profile',
+}
+
+export function getApiBaseUrl() {
+  try {
+    return (
+      localStorage.getItem(STORAGE_KEYS.API_BASE_URL) ||
+      DEFAULT_API_BASE_URL
+    )
+  } catch {
+    return DEFAULT_API_BASE_URL
+  }
+}
+
+export function setApiBaseUrl(url) {
+  const normalized = (url || DEFAULT_API_BASE_URL)
+    .trim()
+    .replace(/\/+$/, '')
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.API_BASE_URL, normalized)
+  } catch {
+    // Ignore storage errors
+  }
+
+  api.defaults.baseURL = normalized
+  return normalized
+}
+
+export function getTokens() {
+  try {
+    return {
+      access: localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN),
+      refresh: localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN),
+    }
+  } catch {
+    return { access: null, refresh: null }
+  }
+}
+
+export function setTokens({ access, refresh }) {
+  try {
+    if (access) {
+      localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, access)
+    }
+
+    if (refresh) {
+      localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refresh)
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearTokens() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN)
+    localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN)
+    localStorage.removeItem(STORAGE_KEYS.USER_PROFILE)
+  } catch {
+    // Ignore storage errors
+  }
+
+  delete api.defaults.headers.common.Authorization
+}
+
+const api = axios.create({
+  baseURL: getApiBaseUrl(),
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  timeout: 15000,
+})
+
+// Attach the latest access token to every request.
+api.interceptors.request.use(
+  (config) => {
+    config.baseURL = getApiBaseUrl()
+
+    const { access } = getTokens()
+
+    if (access) {
+      config.headers.Authorization = `Bearer ${access}`
+    } else {
+      delete config.headers.Authorization
+    }
+
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+let isRefreshing = false
+let failedQueue = []
+
+function processQueue(error, newAccessToken = null) {
+  failedQueue.forEach(({ resolve, reject }) => {
+    if (error) {
+      reject(error)
+    } else {
+      resolve(newAccessToken)
+    }
+  })
+
+  failedQueue = []
+}
+
+api.interceptors.response.use(
+  (response) => response,
+
+  async (error) => {
+    const originalRequest = error.config
+    const status = error.response?.status
+
+    if (!originalRequest || status !== 401) {
+      return Promise.reject(error)
+    }
+
+    const requestUrl = originalRequest.url || ''
+
+    const isAuthEndpoint =
+      requestUrl.includes('/api/auth/token/')
+
+    if (isAuthEndpoint || originalRequest._retry) {
+      return Promise.reject(error)
+    }
+
+    const { refresh } = getTokens()
+
+    if (!refresh) {
+      clearTokens()
+      return Promise.reject(error)
+    }
+
+    // Wait for the ongoing refresh request instead of
+    // starting another one.
+    if (isRefreshing) {
+      return new Promise((resolve, reject) => {
+        failedQueue.push({ resolve, reject })
+      }).then((newAccessToken) => {
+        originalRequest.headers.Authorization =
+          `Bearer ${newAccessToken}`
+
+        return api(originalRequest)
+      })
+    }
+
+    originalRequest._retry = true
+    isRefreshing = true
+
+    try {
+      const { data } = await axios.post(
+        `${getApiBaseUrl()}/api/auth/token/refresh/`,
+        { refresh },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          timeout: 15000,
+        }
+      )
+
+      if (!data.access) {
+        throw new Error('Refresh response did not contain an access token.')
+      }
+
+      // Save both tokens because refresh rotation is enabled.
+      setTokens({
+        access: data.access,
+        refresh: data.refresh || refresh,
+      })
+
+      delete api.defaults.headers.common.Authorization
+
+      processQueue(null, data.access)
+
+      originalRequest.headers.Authorization =
+        `Bearer ${data.access}`
+
+      return api(originalRequest)
+
+    } catch (refreshError) {
+      processQueue(refreshError, null)
+      clearTokens()
+
+      return Promise.reject(refreshError)
+
+    } finally {
+      isRefreshing = false
+    }
+  }
+)
+
+export default api
+
+
+========== frontend\src\services\authService.js ==========
+
+import api, { clearTokens, setTokens, STORAGE_KEYS } from './api'
+
+/**
+ * SimpleJWT authentication service.
+ * Uses only the endpoints defined in config/urls.py:
+ *   - POST /api/auth/token/
+ *   - POST /api/auth/token/refresh/
+ */
+export async function loginWithJwt({ username, password }) {
+  const { data } = await api.post('/api/auth/token/', { username, password })
+  setTokens({ access: data.access, refresh: data.refresh })
+  const profile = { username, role: 'AUTHENTICATED', source: 'jwt' }
+  try {
+    localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(profile))
+  } catch {
+    // Ignore storage errors
+  }
+  return { tokens: data, profile }
+}
+
+export async function refreshJwtToken(refresh) {
+  const { data } = await api.post('/api/auth/token/refresh/', { refresh })
+  setTokens({ access: data.access, refresh: data.refresh || refresh })
+  return data
+}
+
+export function logoutJwt() {
+  clearTokens()
+}
+
+export function getStoredProfile() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.USER_PROFILE)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+
+========== frontend\src\services\ticketService.js ==========
+
+import api from './api'
+
+/**
+ * Ticket & Attachment API service strictly matching tickets/urls.py:
+ *   - GET    /api/tickets/                  (paginated, page_size=5 default, max 100)
+ *   - POST   /api/tickets/
+ *   - GET    /api/tickets/:id/
+ *   - PATCH  /api/tickets/:id/
+ *   - GET    /api/tickets/:id/attachments/
+ *   - POST   /api/tickets/:id/attachments/  (multipart/form-data, max 10 MB)
+ */
+
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024 // 10 MB backend limit
+
+export async function fetchTickets(params = {}) {
+  const cleanParams = Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== '' && value !== null && value !== undefined)
+  )
+  const { data } = await api.get('/api/tickets/', { params: cleanParams })
+  return data
+}
+
+export async function fetchTicketById(id) {
+  const { data } = await api.get(`/api/tickets/${id}/`)
+  return data
+}
+
+export async function createTicket(payload) {
+  const { data } = await api.post('/api/tickets/', payload)
+  return data
+}
+
+export async function updateTicket(id, patch) {
+  const { data } = await api.patch(`/api/tickets/${id}/`, patch)
+  return data
+}
+
+export async function fetchTicketAttachments(ticketId) {
+  const { data } = await api.get(`/api/tickets/${ticketId}/attachments/`)
+  return data
+}
+
+export async function uploadTicketAttachment(ticketId, file) {
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    throw new Error('File size cannot exceed 10 MB.')
+  }
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const { data } = await api.post(`/api/tickets/${ticketId}/attachments/`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return data
+}
+
+
+========== frontend\src\services\agentService.js ==========
+
+import api from './api'
+
+export async function fetchAgents() {
+  const { data } = await api.get('/api/agents/')
+  return data
+}
+
+
+========== frontend\src\services\organizationService.js ==========
+
+
+import api from './api'
+
+/**
+ * Organization API service:
+ *   - GET /api/organizations/
+ *   - GET /api/organizations/:id/
+ */
+
+export async function fetchOrganizations() {
+  const { data } = await api.get('/api/organizations/')
+  return data
+}
+
+export async function fetchOrganizationById(id) {
+  const { data } = await api.get(`/api/organizations/${id}/`)
+  return data
+}
+
+
+========== frontend\src\pages\Dashboard.jsx ==========
+
+import { Plus } from 'lucide-react'
+import { useHelpdesk } from '../context/HelpdeskContext'
+import {
+  SPARKLINE_OPEN,
+  SPARKLINE_RESOLUTION,
+  SPARKLINE_URGENT,
+} from '../data/mockTickets'
+import StatCard from '../components/StatCard'
+import TicketTable from '../components/TicketTable'
+import WorkloadPanel from '../components/WorkloadPanel'
+
+export default function Dashboard() {
+  const {
+    kpiStats,
+    organizations,
+    selectedOrgId,
+    orgMap,
+    setIsNewTicketOpen,
+    apiMode,
+    hasToken,
+  } = useHelpdesk()
+
+  const activeOrg = selectedOrgId === 'all' ? null : orgMap[Number(selectedOrgId)]
+  const totalMembers = activeOrg
+    ? activeOrg.members
+    : organizations.reduce((sum, o) => sum + o.members, 0)
+
+  return (
+    <div className="space-y-5">
+      {/* Sub-header breadcrumb row + Primary CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px]">
+            <span className="text-slate-400">Workspaces</span>
+            <span className="text-slate-600">/</span>
+            <span className="text-slate-400">
+              {activeOrg ? activeOrg.name : 'Global Queue'}
+            </span>
+            <span className="text-slate-600">/</span>
+            <span className="font-medium text-white">Tickets</span>
+          </nav>
+          <h1 className="sr-only">ResolveX Multi-Tenant Helpdesk Dashboard</h1>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            id="new-ticket-btn"
+            type="button"
+            onClick={() => setIsNewTicketOpen(true)}
+            className="rx-lime-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px]"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            New Ticket
+          </button>
+        </div>
+      </div>
+
+      {/* 5-card KPI row matching the reference screenshot */}
+      <section
+        aria-label="Key metrics"
+        className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+      >
+        <StatCard
+          hero
+          value={`${kpiStats.activeOrgsCount} Active`}
+          label={kpiStats.activeOrgsCount === 1 ? 'Organization' : 'Organizations'}
+          subtext={`Across ${totalMembers.toLocaleString()} users · ${
+            apiMode === 'live' && hasToken ? 'Live DRF sync' : '98.4% target met'
+          }`}
+        />
+
+        <StatCard
+          value={kpiStats.openCount}
+          label="Open Tickets"
+          subtext="-12% vs yesterday"
+          accent="lime"
+          sparklineData={SPARKLINE_OPEN}
+          sparklineColor="#34D399"
+          sparklineId="open-tickets"
+        />
+
+        <StatCard
+          value={kpiStats.avgResolutionText}
+          label="Avg Resolution Time"
+          subtext="Rolling 24h median"
+          sparklineData={SPARKLINE_RESOLUTION}
+          sparklineColor="#64748B"
+          sparklineId="avg-resolution"
+        />
+
+        <StatCard
+          value={`${kpiStats.slaCompliance.toFixed(1)}%`}
+          label="SLA Compliance"
+          progressValue={kpiStats.slaCompliance}
+          progressTarget="Target: 98.0% · Mock analytics"
+        />
+
+        <StatCard
+          value={kpiStats.urgentCount}
+          label="Urgent Tickets"
+          subtext={`${kpiStats.breachRisk} breach risk`}
+          accent="coral"
+          sparklineData={SPARKLINE_URGENT}
+          sparklineColor="#F95738"
+          sparklineId="urgent-tickets"
+        />
+      </section>
+
+      {/* Main 2-column area: Ticket Queue + Right Analytics Rail */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_288px]">
+        <TicketTable
+          title="Global Ticket Queue"
+          subtitle="Multi-tenant ticket stream · Click any row to manage status & attachments"
+          pageSize={6}
+          compact
+        />
+        <WorkloadPanel />
+      </div>
+    </div>
+  )
+}
+
+
+========== frontend\src\pages\TicketsPage.jsx ==========
+
+import { Plus, RefreshCw } from 'lucide-react'
+import { useHelpdesk } from '../context/HelpdeskContext'
+import TicketTable from '../components/TicketTable'
+
+export default function TicketsPage() {
+  const { kpiStats, setIsNewTicketOpen, apiMode, hasToken, loadLiveTickets, loadingTickets } =
+    useHelpdesk()
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[12px] text-slate-400">Workspaces / Ticket Queue</p>
+          <h1 className="mt-1 text-[24px] font-semibold tracking-tight text-white">Tickets</h1>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {apiMode === 'live' && hasToken && (
+            <button
+              type="button"
+              onClick={loadLiveTickets}
+              disabled={loadingTickets}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#0F141C] px-3.5 py-2 text-[13px] font-medium text-slate-200 transition hover:border-white/[0.18] hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingTickets ? 'animate-spin' : ''}`} />
+              Sync DRF
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsNewTicketOpen(true)}
+            className="rx-lime-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px]"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            New Ticket
+          </button>
+        </div>
+      </div>
+
+      {/* Compact status strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: 'Total Tickets', value: kpiStats.totalCount, color: 'text-white' },
+          { label: 'Active Open', value: kpiStats.openCount, color: 'text-[#D2F836]' },
+          { label: 'Unassigned', value: kpiStats.unassignedCount, color: 'text-[#22D3EE]' },
+          { label: 'Urgent Active', value: kpiStats.urgentCount, color: 'text-[#F95738]' },
+        ].map((item) => (
+          <div key={item.label} className="rx-panel rounded-xl px-4 py-3">
+            <p className="text-[11.5px] text-slate-400">{item.label}</p>
+            <p className={`mt-1 text-[24px] font-semibold leading-none tabular-nums ${item.color}`}>
+              {item.value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <TicketTable
+        title="All Support Tickets"
+        subtitle="Full search, priority/status filtering, sorting, and CSV export"
+        showToolbar
+        pageSize={8}
+      />
+    </div>
+  )
+}
+
+
+========== frontend\src\components\AuthModal.jsx ==========
+
+import { useState } from 'react'
+import { KeyRound, LogOut, ShieldCheck, X } from 'lucide-react'
+import { useHelpdesk } from '../context/HelpdeskContext'
+import { extractApiError } from '../utils/formatters'
+
+function AuthModalContent({ onClose }) {
+  const {
+    apiUrl,
+    updateApiUrl,
+    apiMode,
+    setApiMode,
+    hasToken,
+    currentUser,
+    signIn,
+    signOut,
+  } = useHelpdesk()
+
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [urlDraft, setUrlDraft] = useState(apiUrl)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleLogin = async (e) => {
+    e.preventDefault()
+    if (!username.trim() || !password) {
+      setError('Enter both username and password.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      if (urlDraft.trim() !== apiUrl) {
+        updateApiUrl(urlDraft)
+      }
+      await signIn({ username: username.trim(), password })
+      setPassword('')
+    } catch (err) {
+      setError(extractApiError(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="rx-animate-scale relative z-10 w-full max-w-[440px] overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0F141C] shadow-2xl shadow-black/80">
+      <div className="flex items-center justify-between border-b border-white/[0.06] px-6 py-4">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#D2F836]/12 text-[#D2F836]">
+            <ShieldCheck className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="text-[16px] font-semibold text-white">Django JWT Session</h2>
+            <p className="text-[11px] text-slate-400">POST /api/auth/token/</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white"
+          aria-label="Close authentication modal"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="space-y-4 px-6 py-5">
+        {hasToken ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-[#10B981]/30 bg-[#10B981]/10 p-4">
+              <p className="text-[13px] font-semibold text-[#34D399]">Connected via SimpleJWT</p>
+              <p className="mt-1 text-[12px] text-slate-300">
+                Signed in as <strong className="text-white">{currentUser.username}</strong>
+              </p>
+              <p className="rx-mono mt-1 truncate text-[11px] text-slate-400">{apiUrl}</p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setApiMode(apiMode === 'live' ? 'mock' : 'live')}
+                className="flex-1 rounded-xl border border-white/[0.1] px-3 py-2 text-[12.5px] font-medium text-slate-200 hover:bg-white/[0.05]"
+              >
+                Switch to {apiMode === 'live' ? 'Mock Mode' : 'Live Mode'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  signOut()
+                  onClose()
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#F95738]/30 bg-[#F95738]/10 px-3.5 py-2 text-[12.5px] font-medium text-[#FF7A61] hover:bg-[#F95738]/20"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <p className="text-[12px] leading-relaxed text-slate-400">
+              Authenticate against your running ResolveX DRF server to load live tickets, or
+              continue exploring in Mock Data mode.
+            </p>
+
+            {error && (
+              <div className="rounded-xl border border-[#F95738]/30 bg-[#F95738]/10 px-3 py-2 text-[12px] text-[#FF8A75]">
+                {error}
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="auth-api-url" className="mb-1 block text-[11.5px] font-medium text-slate-300">
+                DRF Base URL
+              </label>
+              <input
+                id="auth-api-url"
+                type="url"
+                value={urlDraft}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                className="rx-mono h-9.5 w-full rounded-xl border border-white/[0.09] bg-[#0B1016] px-3 text-[12px] text-white outline-none focus:border-[#D2F836]/55"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="auth-username" className="mb-1 block text-[11.5px] font-medium text-slate-300">
+                Username
+              </label>
+              <input
+                id="auth-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="django_username"
+                className="h-9.5 w-full rounded-xl border border-white/[0.09] bg-[#0B1016] px-3 text-[13px] text-white placeholder:text-slate-500 outline-none focus:border-[#D2F836]/55"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="auth-password" className="mb-1 block text-[11.5px] font-medium text-slate-300">
+                Password
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="h-9.5 w-full rounded-xl border border-white/[0.09] bg-[#0B1016] px-3 text-[13px] text-white placeholder:text-slate-500 outline-none focus:border-[#D2F836]/55"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-white/[0.09] px-3.5 py-2 text-[12.5px] text-slate-300 hover:bg-white/[0.05]"
+              >
+                Stay in Demo
+              </button>
+              <button
+                type="submit"
+                disabled={loading}
+                className="rx-lime-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12.5px] disabled:opacity-60"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {loading ? 'Signing in...' : 'Obtain JWT Token'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function AuthModal() {
+  const { isAuthModalOpen, setIsAuthModalOpen } = useHelpdesk()
+  if (!isAuthModalOpen) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div
+        className="rx-animate-fade fixed inset-0 bg-black/75 backdrop-blur-sm"
+        onClick={() => setIsAuthModalOpen(false)}
+      />
+      <AuthModalContent onClose={() => setIsAuthModalOpen(false)} />
+    </div>
+  )
+}
+
+
+========== frontend\src\components\NewTicketModal.jsx ==========
+
+import { useEffect, useState } from 'react'
+import { Paperclip, Plus, Trash2, Upload, X } from 'lucide-react'
+import { useHelpdesk } from '../context/HelpdeskContext'
+import { MAX_ATTACHMENT_BYTES } from '../services/ticketService'
+import { PRIORITY_META, TICKET_PRIORITIES, extractApiError, formatBytes } from '../utils/formatters'
+
+function NewTicketForm({ onClose }) {
+  const {
+    organizations,
+    agents,
+    selectedOrgId,
+    apiMode,
+    hasToken,
+    createTicket,
+  } = useHelpdesk()
+
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [organizationId, setOrganizationId] = useState(
+    selectedOrgId !== 'all' ? selectedOrgId : String(organizations[0]?.id || 1)
+  )
+  const [priority, setPriority] = useState('high')
+  const [assignedTo, setAssignedTo] = useState('')
+  const [file, setFile] = useState(null)
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const handleFileChange = (e) => {
+    const picked = e.target.files?.[0]
+    if (!picked) return
+    if (picked.size > MAX_ATTACHMENT_BYTES) {
+      setError('Attachment size cannot exceed 10 MB (backend limit).')
+      e.target.value = ''
+      return
+    }
+    setError('')
+    setFile(picked)
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (!title.trim() || title.trim().length < 4) {
+      setError('Please enter a descriptive ticket title (at least 4 characters).')
+      return
+    }
+    if (!description.trim() || description.trim().length < 10) {
+      setError('Please provide details in the description (at least 10 characters).')
+      return
+    }
+
+    setSubmitting(true)
+    setError('')
+    try {
+      await createTicket({
+        title,
+        description,
+        priority,
+        organizationId,
+        assignedTo: assignedTo || null,
+        file,
+      })
+      onClose()
+    } catch (err) {
+      setError(extractApiError(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="rx-animate-scale relative z-10 w-full max-w-[560px] overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0F141C] shadow-2xl shadow-black/80">
+      <div className="flex items-center justify-between border-b border-white/[0.06] px-6 py-4">
+        <div>
+          <h2 id="new-ticket-modal-title" className="text-[17px] font-semibold text-white">
+            Create New Ticket
+          </h2>
+          <p className="mt-0.5 text-[12px] text-slate-400">
+            {apiMode === 'live' && hasToken
+              ? 'Submits to POST /api/tickets/ on your Django backend.'
+              : 'Adds immediately to the local queue (Mock Data mode).'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5">
+        {error && (
+          <div className="rounded-xl border border-[#F95738]/30 bg-[#F95738]/10 px-3.5 py-2.5 text-[12px] text-[#FF8A75]">
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="ticket-title-input" className="mb-1.5 block text-[12px] font-medium text-slate-300">
+            Subject <span className="text-[#F95738]">*</span>
+          </label>
+          <input
+            id="ticket-title-input"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Webhook signature mismatch on invoice.paid"
+            className="h-10 w-full rounded-xl border border-white/[0.09] bg-[#0B1016] px-3.5 text-[13px] text-white placeholder:text-slate-500 outline-none transition focus:border-[#D2F836]/55 focus:ring-2 focus:ring-[#D2F836]/15"
+            autoFocus
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="ticket-description-input"
+            className="mb-1.5 block text-[12px] font-medium text-slate-300"
+          >
+            Description <span className="text-[#F95738]">*</span>
+          </label>
+          <textarea
+            id="ticket-description-input"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Include reproduction steps, impacted org users, error codes, or trace IDs..."
+            className="w-full resize-none rounded-xl border border-white/[0.09] bg-[#0B1016] px-3.5 py-2.5 text-[13px] text-white placeholder:text-slate-500 outline-none transition focus:border-[#D2F836]/55 focus:ring-2 focus:ring-[#D2F836]/15"
+          />
+        </div>
+
+        <div>
+          <span className="mb-1.5 block text-[12px] font-medium text-slate-300">Priority</span>
+          <div className="grid grid-cols-4 gap-2">
+            {TICKET_PRIORITIES.map((item) => {
+              const active = priority === item.value
+              const meta = PRIORITY_META[item.value]
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => setPriority(item.value)}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-[12px] font-medium transition ${
+                    active
+                      ? `${meta.className} ring-1 ring-white/15`
+                      : 'border-white/[0.08] bg-[#0B1016] text-slate-400 hover:border-white/[0.15] hover:text-slate-200'
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+                  {item.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="ticket-org-select"
+              className="mb-1.5 block text-[12px] font-medium text-slate-300"
+            >
+              Organization
+            </label>
+            <select
+              id="ticket-org-select"
+              value={organizationId}
+              disabled={apiMode === 'live' && hasToken}
+              onChange={(e) => setOrganizationId(e.target.value)}
+              className="h-10 w-full rounded-xl border border-white/[0.09] bg-[#0B1016] px-3 text-[13px] text-white outline-none transition focus:border-[#D2F836]/55 disabled:opacity-50"
+            >
+              {organizations.map((org) => (
+                <option key={org.id} value={String(org.id)} className="bg-[#0F141C]">
+                  {org.fullName}
+                </option>
+              ))}
+            </select>
+            {apiMode === 'live' && hasToken && (
+              <p className="mt-1 text-[10.5px] text-slate-500">
+                Auto-assigned from authenticated JWT user.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="ticket-agent-select"
+              className="mb-1.5 block text-[12px] font-medium text-slate-300"
+            >
+              Assign Agent
+            </label>
+            <select
+              id="ticket-agent-select"
+              value={assignedTo}
+              onChange={(e) => setAssignedTo(e.target.value)}
+              className="h-10 w-full rounded-xl border border-white/[0.09] bg-[#0B1016] px-3 text-[13px] text-white outline-none transition focus:border-[#D2F836]/55"
+            >
+              <option value="" className="bg-[#0F141C]">
+                Unassigned
+              </option>
+              {agents
+                .filter((a) => a.role === 'AGENT')
+                .map((agent) => (
+                  <option key={agent.id} value={String(agent.id)} className="bg-[#0F141C]">
+                    {agent.name} ({agent.team})
+                  </option>
+                ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <span className="mb-1.5 block text-[12px] font-medium text-slate-300">
+            Attachment <span className="text-slate-500">(optional · max 10 MB)</span>
+          </span>
+          {file ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.1] bg-[#0B1016] px-3.5 py-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Paperclip className="h-4 w-4 shrink-0 text-[#22D3EE]" />
+                <div className="min-w-0">
+                  <p className="truncate text-[12.5px] font-medium text-white">{file.name}</p>
+                  <p className="rx-mono text-[10.5px] text-slate-400">{formatBytes(file.size)}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFile(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.06] hover:text-[#FF7A61]"
+                aria-label="Remove attachment"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.14] bg-[#0B1016]/70 px-4 py-3 text-[12px] text-slate-400 transition hover:border-[#D2F836]/40 hover:text-slate-200">
+              <Upload className="h-4 w-4 text-[#22D3EE]" />
+              <span>Click to attach logs, screenshots, or PDF</span>
+              <input type="file" className="sr-only" onChange={handleFileChange} />
+            </label>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.06] pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-white/[0.09] px-4 py-2 text-[13px] font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rx-lime-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] disabled:opacity-60"
+          >
+            <Plus className="h-4 w-4" />
+            {submitting ? 'Creating...' : 'Create Ticket'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+export default function NewTicketModal() {
+  const { isNewTicketOpen, setIsNewTicketOpen } = useHelpdesk()
+  if (!isNewTicketOpen) return null
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-ticket-modal-title"
+    >
+      <div
+        className="rx-animate-fade fixed inset-0 bg-black/75 backdrop-blur-sm"
+        onClick={() => setIsNewTicketOpen(false)}
+      />
+      <NewTicketForm onClose={() => setIsNewTicketOpen(false)} />
+    </div>
+  )
+}
+
+
+========== frontend\src\layouts\DashboardLayout.jsx ==========
+
+import { useState } from 'react'
+import { Outlet } from 'react-router-dom'
+import Sidebar from '../components/Sidebar'
+import Topbar from '../components/Topbar'
+import NewTicketModal from '../components/NewTicketModal'
+import TicketDetailDrawer from '../components/TicketDetailDrawer'
+import AuthModal from '../components/AuthModal'
+import ToastContainer from '../components/ToastContainer'
+
+export default function DashboardLayout() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  return (
+    <div className="rx-shell-bg flex min-h-screen w-full text-[#F8FAFC]">
+      <Sidebar
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
+          <Outlet />
+        </main>
+      </div>
+
+      <NewTicketModal />
+      <TicketDetailDrawer />
+      <AuthModal />
+      <ToastContainer />
+    </div>
+  )
+}
+
+
+========== .gitignore ==========
+
+# Virtual environment
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Django
+db.sqlite3
+media/
+staticfiles/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+
+========== README.md ==========
+
+# ResolveX
+
+**A Multi-Tenant Helpdesk and Ticket Management System**
+
+ResolveX is a backend-focused helpdesk platform designed to help organizations manage customer support requests efficiently.
+
+### Current Tech Stack
+
+- Python
+- Django 6.1
+- Django REST Framework
+- PostgreSQL
+- Simple JWT
+- Psycopg
+
+### Planned Features
+
+- Custom user authentication
+- Role-based access control (RBAC)
+- Multi-tenant organization management
+- Ticket creation and management
+- Ticket priorities and status tracking
+- Comments and internal notes
+- Notifications
+- Analytics and reporting
+- Background task processing using Celery and Redis
+
+### Project Status
+
+<text color="success" inline>🟢</text> Initial Django project setup completed.
+
+PostgreSQL database connected and custom user model in development.
+
+### Getting Started
+
+1. Clone the repository.
+2. Create and activate a virtual environment.
+3. Install dependencies:
+
+   `pip install -r requirements.txt`
+
+4. Create a `.env` file and configure `DB_PASSWORD`.
+5. Run migrations:
+
+   `python manage.py migrate`
+
+6. Start the development server:
+
+   `python manage.py runserver`
+
+### Author
+
+Atharva Thorve

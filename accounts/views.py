@@ -3,7 +3,7 @@ from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated, BasePermission
 
 from .models import User
-from .serializers import AgentSerializer
+from .serializers import AgentSerializer, UserProfileSerializer
 
 
 class CanViewAgentDirectory(BasePermission):
@@ -44,3 +44,12 @@ class AgentListView(generics.ListAPIView):
             ],
             is_active=True,
         ).order_by('id')
+
+
+class CurrentUserView(generics.RetrieveAPIView):
+
+    serializer_class = UserProfileSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        return self.request.user

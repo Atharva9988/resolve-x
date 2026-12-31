@@ -26,6 +26,7 @@ import {
 
 import {
   getStoredProfile,
+  fetchCurrentUser,
   loginWithJwt,
   logoutJwt,
 } from '../services/authService'
@@ -56,6 +57,7 @@ const HelpdeskContext = createContext(null)
 
 
 export function HelpdeskProvider({ children }) {
+
   // API mode
   const [apiMode, setApiModeState] = useState(() => {
     try {
@@ -69,9 +71,14 @@ export function HelpdeskProvider({ children }) {
 
   const [apiUrl, setApiUrlState] = useState(() => getApiBaseUrl())
 
+
   // Authentication
   const [authProfile, setAuthProfile] = useState(() => getStoredProfile())
   const [hasToken, setHasToken] = useState(() => Boolean(getTokens().access))
+  const [profileLoading, setProfileLoading] = useState(
+    () => Boolean(getTokens().access)
+  )
+
 
   // Application data
   const [tickets, setTickets] = useState(INITIAL_MOCK_TICKETS)
@@ -81,18 +88,22 @@ export function HelpdeskProvider({ children }) {
   const [loadingTickets, setLoadingTickets] = useState(false)
   const [apiError, setApiError] = useState(null)
 
+
   // Filters and notifications
   const [selectedOrgId, setSelectedOrgId] = useState('all')
   const [globalSearch, setGlobalSearch] = useState('')
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS)
+
 
   // Modals and active ticket
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false)
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
   const [activeTicketId, setActiveTicketId] = useState(null)
 
+
   // Toast notifications
   const [toasts, setToasts] = useState([])
+
 
   // Workspace preferences
   const [slaAlerts, setSlaAlerts] = useState(() => {
@@ -111,7 +122,8 @@ export function HelpdeskProvider({ children }) {
     }
   })
 
-  // Prevent repeated SLA warnings for the same ticket.
+
+  // Prevent repeated SLA warnings
   const notifiedSlaTickets = useRef(new Set())
 
 
@@ -131,7 +143,7 @@ export function HelpdeskProvider({ children }) {
   }, [])
 
 
-  // Workspace preference updates
+  // Workspace preferences
   const updateSlaAlerts = useCallback((enabled) => {
     setSlaAlerts(enabled)
 
@@ -153,7 +165,7 @@ export function HelpdeskProvider({ children }) {
   }, [])
 
 
-  // Audio notification for urgent tickets
+  // Audio notification
   const playUrgentTicketSound = useCallback(() => {
     if (!soundAlerts) return
 
@@ -192,6 +204,57 @@ export function HelpdeskProvider({ children }) {
   }, [soundAlerts])
 
 
+  // Restore and verify authenticated profile on application startup
+  useEffect(() => {
+    if (!getTokens().access) {
+      setProfileLoading(false)
+      setAuthProfile(null)
+      return
+    }
+
+    let cancelled = false
+
+    const restoreProfile = async () => {
+      try {
+        const profile = await fetchCurrentUser()
+
+        if (cancelled) return
+
+        setAuthProfile(profile)
+        setHasToken(true)
+      } catch (error) {
+        if (cancelled) return
+
+        logoutJwt()
+
+        setAuthProfile(null)
+        setHasToken(false)
+        setApiModeState('mock')
+
+        try {
+          localStorage.setItem(STORAGE_KEYS.API_MODE, 'mock')
+        } catch {
+          // Ignore storage errors
+        }
+
+        setApiError(
+          'Your session could not be restored. Please sign in again.'
+        )
+      } finally {
+        if (!cancelled) {
+          setProfileLoading(false)
+        }
+      }
+    }
+
+    restoreProfile()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+
   // SLA risk notifications
   useEffect(() => {
     if (!slaAlerts) return
@@ -225,6 +288,12 @@ export function HelpdeskProvider({ children }) {
   const setApiMode = useCallback(
     (mode) => {
       const next = mode === 'live' ? 'live' : 'mock'
+
+      if (next === 'live' && !getTokens().access) {
+        setApiError('Sign in with a JWT token before enabling Live API mode.')
+        setIsAuthModalOpen(true)
+        return
+      }
 
       setApiModeState(next)
       setApiError(null)
@@ -345,7 +414,12 @@ export function HelpdeskProvider({ children }) {
 
         const list = Array.isArray(data) ? data : data?.results || []
 
-        setOrganizations(list)
+        const normalizedOrganizations = list.map((org) => ({
+          ...org,
+          fullName: org.name,
+        }))
+
+        setOrganizations(normalizedOrganizations)
       })
       .catch((error) => {
         if (!cancelled) {
@@ -401,7 +475,9 @@ export function HelpdeskProvider({ children }) {
 
       setAuthProfile(profile)
       setHasToken(true)
+      setProfileLoading(false)
       setApiModeState('live')
+      setApiError(null)
 
       try {
         localStorage.setItem(STORAGE_KEYS.API_MODE, 'live')
@@ -409,7 +485,7 @@ export function HelpdeskProvider({ children }) {
         // Ignore storage errors
       }
 
-      pushToast(`Signed in as ${username} via SimpleJWT.`, 'success')
+      pushToast(`Signed in as ${profile.username} via SimpleJWT.`, 'success')
 
       setIsAuthModalOpen(false)
     },
@@ -423,7 +499,9 @@ export function HelpdeskProvider({ children }) {
 
     setAuthProfile(null)
     setHasToken(false)
+    setProfileLoading(false)
     setApiModeState('mock')
+    setApiError(null)
 
     try {
       localStorage.setItem(STORAGE_KEYS.API_MODE, 'mock')
@@ -449,8 +527,12 @@ export function HelpdeskProvider({ children }) {
       assignedTo,
       file,
     }) => {
-      // Live API mode
-      if (apiMode === 'live' && hasToken) {
+
+      if (apiMode === 'live') {
+        if (!hasToken || !getTokens().access) {
+          throw new Error('Your session has expired. Please sign in again.')
+        }
+
         const created = await apiCreateTicket({
           title,
           description,
@@ -571,7 +653,12 @@ export function HelpdeskProvider({ children }) {
   // Update ticket
   const updateTicket = useCallback(
     async (ticketId, patch) => {
-      if (apiMode === 'live' && hasToken) {
+
+      if (apiMode === 'live') {
+        if (!hasToken || !getTokens().access) {
+          throw new Error('Your session has expired. Please sign in again.')
+        }
+
         const updated = await apiUpdateTicket(ticketId, patch)
 
         setTickets((prev) =>
@@ -652,7 +739,12 @@ export function HelpdeskProvider({ children }) {
   // Add attachment
   const addAttachmentToTicket = useCallback(
     async (ticketId, file) => {
-      if (apiMode === 'live' && hasToken) {
+
+      if (apiMode === 'live') {
+        if (!hasToken || !getTokens().access) {
+          throw new Error('Your session has expired. Please sign in again.')
+        }
+
         const created = await apiUploadAttachment(ticketId, file)
 
         setTickets((prev) =>
@@ -832,16 +924,27 @@ export function HelpdeskProvider({ children }) {
   ])
 
 
+  // Authenticated user identity
+  const currentUser = useMemo(() => {
+    if (apiMode === 'live') {
+      if (!authProfile) return null
+
+      return {
+        ...authProfile,
+        name: authProfile.username,
+      }
+    }
+
+    return CURRENT_USER
+  }, [apiMode, authProfile])
+
+
   // Context value
   const value = useMemo(
     () => ({
-      currentUser: authProfile
-        ? {
-            ...CURRENT_USER,
-            username: authProfile.username,
-            name: authProfile.username,
-          }
-        : CURRENT_USER,
+      currentUser,
+      authProfile,
+      profileLoading,
 
       organizations,
       agents,
@@ -896,14 +999,15 @@ export function HelpdeskProvider({ children }) {
       pushToast,
       dismissToast,
 
-      // Workspace preferences
       slaAlerts,
       soundAlerts,
       updateSlaAlerts,
       updateSoundAlerts,
     }),
     [
+      currentUser,
       authProfile,
+      profileLoading,
       organizations,
       agents,
       orgMap,

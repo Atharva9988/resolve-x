@@ -18,3 +18,33 @@ class AgentSerializer(serializers.ModelSerializer):
         ]
 
         read_only_fields = fields
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+
+    organization_id = serializers.IntegerField(
+        read_only=True,
+        allow_null=True
+    )
+
+    organization_name = serializers.CharField(
+        source='organization.name',
+        read_only=True,
+        allow_null=True
+    )
+
+    class Meta:
+        model = User
+
+        fields = [
+            'id',
+            'username',
+            'email',
+            'first_name',
+            'last_name',
+            'role',
+            'organization_id',
+            'organization_name',
+        ]
+
+        read_only_fields = fields
