@@ -16,6 +16,7 @@ import {
   uploadTicketAttachment as apiUploadAttachment,
 } from '../services/ticketService'
 import { fetchOrganizations as apiFetchOrganizations } from '../services/organizationService'
+import { fetchAgents as apiFetchAgents } from '../services/agentService'
 import { extractApiError, formatTicketCode } from '../utils/formatters'
 
 const HelpdeskContext = createContext(null)
@@ -35,6 +36,7 @@ export function HelpdeskProvider({ children }) {
 
   const [tickets, setTickets] = useState(INITIAL_MOCK_TICKETS)
   const [organizations, setOrganizations] = useState(MOCK_ORGANIZATIONS)
+  const [agents, setAgents] = useState(MOCK_AGENTS)
   const [loadingTickets, setLoadingTickets] = useState(false)
   const [apiError, setApiError] = useState(null)
 
@@ -73,6 +75,7 @@ export function HelpdeskProvider({ children }) {
       if (next === 'mock') {
         setTickets(INITIAL_MOCK_TICKETS)
         setOrganizations(MOCK_ORGANIZATIONS)
+        setAgents(MOCK_AGENTS)
         pushToast('Switched to Mock Data mode.', 'info')
       } else {
         pushToast('Live DRF API mode enabled.', 'info')
@@ -162,6 +165,35 @@ export function HelpdeskProvider({ children }) {
     }
   }, [apiMode, hasToken])
 
+  useEffect(() => {
+    if (apiMode !== 'live' || !hasToken || !getTokens().access) return
+
+    let cancelled = false
+
+    apiFetchAgents()
+      .then((data) => {
+        if (cancelled) return
+        const list = Array.isArray(data) ? data : data?.results || []
+        setAgents(
+          list.map((agent) => ({
+            ...agent,
+            name: agent.username,
+            team: agent.role.replaceAll('_', ' '),
+            capacity: null,
+            resolvedToday: null,
+            avgResponseMin: null,
+          }))
+        )
+      })
+      .catch((error) => {
+        if (!cancelled) setApiError(extractApiError(error))
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [apiMode, hasToken])
+
   const signIn = useCallback(
     async ({ username, password }) => {
       const { profile } = await loginWithJwt({ username, password })
@@ -191,6 +223,7 @@ export function HelpdeskProvider({ children }) {
     }
     setTickets(INITIAL_MOCK_TICKETS)
     setOrganizations(MOCK_ORGANIZATIONS)
+    setAgents(MOCK_AGENTS)
     pushToast('Signed out and returned to Mock Data mode.', 'info')
   }, [pushToast])
 
@@ -381,11 +414,11 @@ export function HelpdeskProvider({ children }) {
 
   const agentMap = useMemo(() => {
     const map = {}
-    MOCK_AGENTS.forEach((a) => {
+    agents.forEach((a) => {
       map[a.id] = a
     })
     return map
-  }, [])
+  }, [agents])
 
   const orgScopedTickets = useMemo(() => {
     if (selectedOrgId === 'all') return tickets
@@ -441,7 +474,7 @@ export function HelpdeskProvider({ children }) {
         ? { ...CURRENT_USER, username: authProfile.username, name: authProfile.username }
         : CURRENT_USER,
       organizations,
-      agents: MOCK_AGENTS,
+      agents,
       orgMap,
       agentMap,
       tickets,
@@ -483,6 +516,7 @@ export function HelpdeskProvider({ children }) {
     [
       authProfile,
       organizations,
+      agents,
       orgMap,
       agentMap,
       tickets,
