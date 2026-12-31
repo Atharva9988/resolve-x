@@ -162,10 +162,10 @@ class TicketListView(APIView):
         )
 
 
+
 class TicketDetailView(APIView):
 
     def get_permissions(self):
-
         if self.request.method == 'GET':
             return [
                 (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
@@ -179,7 +179,6 @@ class TicketDetailView(APIView):
         return [IsAuthenticated()]
 
     def get_object(self, pk):
-
         tickets = get_user_tickets(self.request.user)
 
         return get_object_or_404(
@@ -193,7 +192,6 @@ class TicketDetailView(APIView):
         responses=TicketSerializer,
     )
     def get(self, request, pk):
-
         ticket = self.get_object(pk)
 
         serializer = TicketSerializer(ticket)
@@ -210,16 +208,20 @@ class TicketDetailView(APIView):
 
         ticket = self.get_object(pk)
 
-        if (
-            request.user.role == request.user.Role.AGENT
-            and 'assigned_to' in request.data
-        ):
-            return Response(
-                {
-                    "error": "Agents cannot assign tickets."
-                },
-                status=status.HTTP_403_FORBIDDEN
-            )
+        # Agents can only update ticket status.
+        if request.user.role == request.user.Role.AGENT:
+
+            allowed_fields = {'status'}
+
+            submitted_fields = set(request.data.keys())
+
+            if submitted_fields - allowed_fields:
+                return Response(
+                    {
+                        "error": "Agents can only update ticket status."
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
         serializer = TicketSerializer(
             ticket,
@@ -233,6 +235,7 @@ class TicketDetailView(APIView):
         serializer.save()
 
         return Response(serializer.data)
+
 
 
 class TicketAttachmentListCreateView(APIView):
