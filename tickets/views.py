@@ -10,25 +10,22 @@ from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from tickets.models import Ticket, TicketAttachment
-from tickets.serializers import TicketSerializer, TicketAttachmentSerializer
-from tickets.pagination import TicketPagination
+from .models import Ticket, TicketAttachment
+from .serializers import TicketSerializer, TicketAttachmentSerializer
+from .pagination import TicketPagination
 
 from .permissions import (
     IsCustomer,
     IsAgent,
     IsManager,
     IsOrgAdmin,
+    HasOrganization,
 )
 
 from drf_spectacular.utils import extend_schema
 
 
 def get_user_tickets(user):
-    """
-    Return tickets visible to the authenticated user.
-    """
-
     if not user.organization_id:
         raise NotFound(
             "User is not associated with any organization."
@@ -41,10 +38,10 @@ def get_user_tickets(user):
     if user.role == user.Role.CUSTOMER:
         return tickets.filter(created_by=user)
 
-    elif user.role == user.Role.AGENT:
+    if user.role == user.Role.AGENT:
         return tickets.filter(assigned_to=user)
 
-    elif user.role in [
+    if user.role in [
         user.Role.MANAGER,
         user.Role.ORG_ADMIN,
     ]:
@@ -85,19 +82,23 @@ class TicketListView(APIView):
     def get_permissions(self):
         if self.request.method == 'GET':
             return [
-                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)(),
             ]
 
-        elif self.request.method == 'POST':
+        if self.request.method == 'POST':
             return [
-                (IsCustomer | IsManager | IsOrgAdmin)()
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsManager | IsOrgAdmin)(),
             ]
 
         return [IsAuthenticated()]
 
     @extend_schema(
         operation_id='ticket_list',
-        description='Retrieve tickets belonging to the authenticated user organization.',
+        description='Retrieve tickets visible to the authenticated user.',
         responses=TicketSerializer(many=True),
     )
     def get(self, request):
@@ -121,7 +122,8 @@ class TicketListView(APIView):
 
         serializer = TicketSerializer(
             page,
-            many=True
+            many=True,
+            context={'request': request},
         )
 
         return paginator.get_paginated_response(
@@ -130,37 +132,28 @@ class TicketListView(APIView):
 
     @extend_schema(
         operation_id='ticket_create',
-        description='Create a new support ticket.',
+        description='Create a support ticket.',
         request=TicketSerializer,
         responses={201: TicketSerializer},
     )
     def post(self, request):
 
-        if not request.user.organization_id:
-            return Response(
-                {
-                    "error": "User is not associated with any organization."
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         serializer = TicketSerializer(
             data=request.data,
-            context={'request': request}
+            context={'request': request},
         )
 
         serializer.is_valid(raise_exception=True)
 
         serializer.save(
             created_by=request.user,
-            organization=request.user.organization
+            organization=request.user.organization,
         )
 
         return Response(
             serializer.data,
-            status=status.HTTP_201_CREATED
+            status=status.HTTP_201_CREATED,
         )
-
 
 
 class TicketDetailView(APIView):
@@ -168,39 +161,48 @@ class TicketDetailView(APIView):
     def get_permissions(self):
         if self.request.method == 'GET':
             return [
-                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)(),
             ]
 
-        elif self.request.method == 'PATCH':
+        if self.request.method == 'PATCH':
             return [
-                (IsAgent | IsManager | IsOrgAdmin)()
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsAgent | IsManager | IsOrgAdmin)(),
             ]
 
         return [IsAuthenticated()]
 
     def get_object(self, pk):
+
         tickets = get_user_tickets(self.request.user)
 
         return get_object_or_404(
             tickets,
-            pk=pk
+            pk=pk,
         )
 
     @extend_schema(
         operation_id='ticket_retrieve',
-        description='Retrieve details of a specific ticket.',
+        description='Retrieve ticket details.',
         responses=TicketSerializer,
     )
     def get(self, request, pk):
+
         ticket = self.get_object(pk)
 
-        serializer = TicketSerializer(ticket)
+        serializer = TicketSerializer(
+            ticket,
+            context={'request': request},
+        )
 
         return Response(serializer.data)
 
     @extend_schema(
         operation_id='ticket_update',
-        description='Update an existing ticket.',
+        description='Update a ticket.',
         request=TicketSerializer,
         responses=TicketSerializer,
     )
@@ -208,26 +210,11 @@ class TicketDetailView(APIView):
 
         ticket = self.get_object(pk)
 
-        # Agents can only update ticket status.
-        if request.user.role == request.user.Role.AGENT:
-
-            allowed_fields = {'status'}
-
-            submitted_fields = set(request.data.keys())
-
-            if submitted_fields - allowed_fields:
-                return Response(
-                    {
-                        "error": "Agents can only update ticket status."
-                    },
-                    status=status.HTTP_403_FORBIDDEN
-                )
-
         serializer = TicketSerializer(
             ticket,
             data=request.data,
             partial=True,
-            context={'request': request}
+            context={'request': request},
         )
 
         serializer.is_valid(raise_exception=True)
@@ -237,13 +224,14 @@ class TicketDetailView(APIView):
         return Response(serializer.data)
 
 
-
 class TicketAttachmentListCreateView(APIView):
 
     def get_permissions(self):
         if self.request.method in ['GET', 'POST']:
             return [
-                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
+                IsAuthenticated(),
+                HasOrganization(),
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)(),
             ]
 
         return [IsAuthenticated()]
@@ -254,12 +242,12 @@ class TicketAttachmentListCreateView(APIView):
 
         return get_object_or_404(
             tickets,
-            pk=pk
+            pk=pk,
         )
 
     @extend_schema(
         operation_id='ticket_attachment_list',
-        description='Retrieve attachments associated with a ticket.',
+        description='Retrieve ticket attachments.',
         responses=TicketAttachmentSerializer(many=True),
     )
     def get(self, request, pk):
@@ -272,7 +260,7 @@ class TicketAttachmentListCreateView(APIView):
 
         serializer = TicketAttachmentSerializer(
             attachments,
-            many=True
+            many=True,
         )
 
         return Response(serializer.data)
@@ -292,17 +280,17 @@ class TicketAttachmentListCreateView(APIView):
         if not uploaded_file:
             return Response(
                 {"error": "Please upload a file."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if uploaded_file.size > 10 * 1024 * 1024:
             return Response(
                 {"error": "File size cannot exceed 10 MB."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         serializer = TicketAttachmentSerializer(
-            data=request.data
+            data=request.data,
         )
 
         serializer.is_valid(raise_exception=True)
@@ -310,10 +298,10 @@ class TicketAttachmentListCreateView(APIView):
         serializer.save(
             ticket=ticket,
             uploaded_by=request.user,
-            original_filename=uploaded_file.name
+            original_filename=uploaded_file.name,
         )
 
         return Response(
             serializer.data,
-            status=status.HTTP_201_CREATED
+            status=status.HTTP_201_CREATED,
         )

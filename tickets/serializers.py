@@ -4,13 +4,12 @@ from zipfile import ZipFile, BadZipFile
 
 from rest_framework import serializers
 
-from tickets.models import Ticket, TicketAttachment
+from .models import Ticket, TicketAttachment
 
 
 class TicketSerializer(serializers.ModelSerializer):
 
     def validate_assigned_to(self, value):
-
         if value is None:
             return value
 
@@ -23,8 +22,14 @@ class TicketSerializer(serializers.ModelSerializer):
 
         user = request.user
 
-        # Use the ticket's organization during updates.
-        # Use the logged-in user's organization during creation.
+        if user.role not in [
+            user.Role.MANAGER,
+            user.Role.ORG_ADMIN,
+        ]:
+            raise serializers.ValidationError(
+                "Only managers and organization admins can assign tickets."
+            )
+
         organization_id = (
             self.instance.organization_id
             if self.instance
@@ -38,31 +43,43 @@ class TicketSerializer(serializers.ModelSerializer):
 
         if value.role != value.Role.AGENT:
             raise serializers.ValidationError(
-                "Ticket can only be assigned to an agent."
+                "Tickets can only be assigned to agents."
             )
 
         if not value.is_active:
             raise serializers.ValidationError(
-                "Cannot assign ticket to an inactive agent."
+                "Cannot assign tickets to inactive agents."
             )
 
         return value
 
     def validate_status(self, value):
-
         if not self.instance:
+            if value != Ticket.Status.OPEN:
+                raise serializers.ValidationError(
+                    "New tickets must start with open status."
+                )
             return value
 
         current_status = self.instance.status
 
         allowed_transitions = {
-            'open': ['in_progress'],
-            'in_progress': ['resolved'],
-            'resolved': ['in_progress', 'closed'],
-            'closed': [],
+            Ticket.Status.OPEN: [
+                Ticket.Status.IN_PROGRESS,
+            ],
+            Ticket.Status.IN_PROGRESS: [
+                Ticket.Status.RESOLVED,
+            ],
+            Ticket.Status.RESOLVED: [
+                Ticket.Status.IN_PROGRESS,
+                Ticket.Status.CLOSED,
+            ],
+            Ticket.Status.CLOSED: [],
         }
 
-        if value not in allowed_transitions.get(current_status, []):
+        if value != current_status and value not in allowed_transitions.get(
+            current_status, []
+        ):
             raise serializers.ValidationError(
                 f"Cannot change status from {current_status} to {value}."
             )
@@ -70,6 +87,14 @@ class TicketSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        request = self.context.get('request')
+
+        if not request:
+            raise serializers.ValidationError(
+                "Request context is required."
+            )
+
+        user = request.user
 
         protected_fields = {
             'id',
@@ -87,6 +112,30 @@ class TicketSerializer(serializers.ModelSerializer):
                 field: "This field cannot be modified directly."
                 for field in invalid_fields
             })
+
+        # Customers cannot assign tickets or choose an initial status.
+        if user.role == user.Role.CUSTOMER:
+            if 'assigned_to' in submitted_fields:
+                raise serializers.ValidationError({
+                    'assigned_to': "Customers cannot assign tickets."
+                })
+
+            if 'status' in submitted_fields:
+                raise serializers.ValidationError({
+                    'status': "New tickets must use the default open status."
+                })
+
+        # Agents can only change ticket status.
+        if user.role == user.Role.AGENT and self.instance:
+            allowed_fields = {'status'}
+
+            invalid_updates = submitted_fields - allowed_fields
+
+            if invalid_updates:
+                raise serializers.ValidationError({
+                    field: "Agents can only update ticket status."
+                    for field in invalid_updates
+                })
 
         return attrs
 
@@ -128,13 +177,11 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
 
     def validate_file(self, value):
 
-        # 1. Check file size
         if value.size > 10 * 1024 * 1024:
             raise serializers.ValidationError(
                 "File size cannot exceed 10 MB."
             )
 
-        # 2. Check extension
         extension = Path(value.name).suffix.lower()
 
         if extension not in self.ALLOWED_EXTENSIONS:
@@ -142,12 +189,10 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
                 "Unsupported file extension."
             )
 
-        # 3. Read actual file content
         value.seek(0)
         file_header = value.read(16)
         value.seek(0)
 
-        # 4. Validate file signature
         if extension == '.pdf':
             if not file_header.startswith(b'%PDF-'):
                 raise serializers.ValidationError(
@@ -155,9 +200,7 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
                 )
 
         elif extension == '.png':
-            if not file_header.startswith(
-                b'\x89PNG\r\n\x1a\n'
-            ):
+            if not file_header.startswith(b'\x89PNG\r\n\x1a\n'):
                 raise serializers.ValidationError(
                     "Invalid PNG file."
                 )

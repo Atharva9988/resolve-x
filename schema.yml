@@ -4,6 +4,35 @@ info:
   version: 1.0.0
   description: Multi-tenant Helpdesk and Ticket Management API
 paths:
+  /api/agents/:
+    get:
+      operationId: agents_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - agents
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Agent'
+          description: ''
   /api/auth/token/:
     post:
       operationId: auth_token_create
@@ -58,55 +87,72 @@ paths:
               schema:
                 $ref: '#/components/schemas/TokenRefresh'
           description: ''
-  /api/tickets/:
+  /api/organizations/:
     get:
-      operationId: ticket_list
-      description: Retrieve tickets belonging to the authenticated user organization.
+      operationId: organizations_list
       parameters:
-      - in: query
-        name: assigned_to
-        schema:
-          type: integer
       - name: ordering
         required: false
         in: query
         description: Which field to use when ordering the results.
         schema:
           type: string
-      - in: query
-        name: priority
-        schema:
-          type: string
-          enum:
-          - high
-          - low
-          - medium
-          - urgent
-        description: |-
-          * `low` - Low
-          * `medium` - Medium
-          * `high` - High
-          * `urgent` - Urgent
       - name: search
         required: false
         in: query
         description: A search term.
         schema:
           type: string
-      - in: query
-        name: status
+      tags:
+      - organizations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Organization'
+          description: ''
+  /api/organizations/{id}/:
+    get:
+      operationId: organizations_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - organizations
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+          description: ''
+  /api/tickets/:
+    get:
+      operationId: ticket_list
+      description: Retrieve tickets visible to the authenticated user.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
         schema:
           type: string
-          enum:
-          - closed
-          - in_progress
-          - open
-          - resolved
-        description: |-
-          * `open` - Open
-          * `in_progress` - In Progress
-          * `resolved` - Resolved
-          * `closed` - Closed
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - tickets
       security:
@@ -122,7 +168,7 @@ paths:
           description: ''
     post:
       operationId: ticket_create
-      description: Create a new support ticket.
+      description: Create a support ticket.
       tags:
       - tickets
       requestBody:
@@ -149,7 +195,7 @@ paths:
   /api/tickets/{id}/:
     get:
       operationId: ticket_retrieve
-      description: Retrieve details of a specific ticket.
+      description: Retrieve ticket details.
       parameters:
       - in: path
         name: id
@@ -169,7 +215,7 @@ paths:
           description: ''
     patch:
       operationId: ticket_update
-      description: Update an existing ticket.
+      description: Update a ticket.
       parameters:
       - in: path
         name: id
@@ -201,7 +247,7 @@ paths:
   /api/tickets/{id}/attachments/:
     get:
       operationId: ticket_attachment_list
-      description: Retrieve attachments associated with a ticket.
+      description: Retrieve ticket attachments.
       parameters:
       - in: path
         name: id
@@ -255,6 +301,61 @@ paths:
           description: ''
 components:
   schemas:
+    Agent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        organization:
+          type: integer
+          readOnly: true
+          nullable: true
+      required:
+      - email
+      - id
+      - organization
+      - role
+      - username
+    Organization:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 225
+        description:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - name
+      - updated_at
     PatchedTicketRequest:
       type: object
       properties:
@@ -284,6 +385,18 @@ components:
         * `medium` - Medium
         * `high` - High
         * `urgent` - Urgent
+    RoleEnum:
+      enum:
+      - ORG_ADMIN
+      - MANAGER
+      - AGENT
+      - CUSTOMER
+      type: string
+      description: |-
+        * `ORG_ADMIN` - Organization Admin
+        * `MANAGER` - Manager
+        * `AGENT` - Agent
+        * `CUSTOMER` - Customer
     StatusEnum:
       enum:
       - open
@@ -426,14 +539,16 @@ components:
         access:
           type: string
           readOnly: true
+        refresh:
+          type: string
       required:
       - access
+      - refresh
     TokenRefreshRequest:
       type: object
       properties:
         refresh:
           type: string
-          writeOnly: true
           minLength: 1
       required:
       - refresh
