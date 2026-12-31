@@ -17,6 +17,9 @@ function NewTicketForm({ onClose }) {
     selectedOrgId,
     apiMode,
     hasToken,
+    profileLoading,
+    canCreateTicket,
+    canAssignTickets,
     createTicket,
   } = useHelpdesk()
 
@@ -67,6 +70,16 @@ function NewTicketForm({ onClose }) {
   const handleSubmit = async (e) => {
     e.preventDefault()
 
+    if (profileLoading) {
+      setError('Please wait while your profile loads.')
+      return
+    }
+
+    if (!canCreateTicket) {
+      setError('You do not have permission to create tickets.')
+      return
+    }
+
     if (isLive && !hasToken) {
       setError('You must log in before creating a live ticket.')
       return
@@ -87,6 +100,11 @@ function NewTicketForm({ onClose }) {
       return
     }
 
+    if (assignedTo && !canAssignTickets) {
+      setError('You do not have permission to assign tickets.')
+      return
+    }
+
     setSubmitting(true)
     setError('')
 
@@ -96,7 +114,7 @@ function NewTicketForm({ onClose }) {
         description: description.trim(),
         priority,
         organizationId: isLive ? null : organizationId,
-        assignedTo: isLive ? null : assignedTo || null,
+        assignedTo: canAssignTickets ? assignedTo || null : null,
         file,
       })
 
@@ -238,7 +256,7 @@ function NewTicketForm({ onClose }) {
             </div>
           )}
 
-          {!isLive && (
+          {canAssignTickets && (
             <div>
               <label
                 htmlFor="ticket-agent-select"
@@ -265,18 +283,17 @@ function NewTicketForm({ onClose }) {
                       value={String(agent.id)}
                       className="bg-[#0F141C]"
                     >
-                      {agent.name} ({agent.team})
+                      {agent.name || agent.username || agent.email || `Agent #${agent.id}`}
                     </option>
                   ))}
               </select>
             </div>
           )}
 
-          {isLive && (
+          {isLive && !canAssignTickets && (
             <p className="text-[11px] text-slate-500 sm:col-span-2">
               Your organization is assigned automatically by the backend.
-              Agent assignment will be available after role-aware profile
-              integration.
+              Ticket assignment is restricted to Managers and Organization Admins.
             </p>
           )}
         </div>
@@ -338,7 +355,7 @@ function NewTicketForm({ onClose }) {
 
           <button
             type="submit"
-            disabled={submitting || (isLive && !hasToken)}
+            disabled={submitting || profileLoading || !canCreateTicket || (isLive && !hasToken)}
             className="rx-lime-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] disabled:opacity-60"
           >
             <Plus className="h-4 w-4" />
@@ -351,9 +368,16 @@ function NewTicketForm({ onClose }) {
 }
 
 export default function NewTicketModal() {
-  const { isNewTicketOpen, setIsNewTicketOpen } = useHelpdesk()
+  const {
+    isNewTicketOpen,
+    setIsNewTicketOpen,
+    canCreateTicket,
+    profileLoading,
+  } = useHelpdesk()
 
-  if (!isNewTicketOpen) return null
+  if (!isNewTicketOpen || profileLoading || !canCreateTicket) {
+    return null
+  }
 
   return (
     <div

@@ -1,11 +1,13 @@
 
 import { Plus } from 'lucide-react'
 import { useHelpdesk } from '../context/HelpdeskContext'
+
 import {
   SPARKLINE_OPEN,
   SPARKLINE_RESOLUTION,
   SPARKLINE_URGENT,
 } from '../data/mockTickets'
+
 import StatCard from '../components/StatCard'
 import TicketTable from '../components/TicketTable'
 import WorkloadPanel from '../components/WorkloadPanel'
@@ -19,6 +21,8 @@ export default function Dashboard() {
     setIsNewTicketOpen,
     apiMode,
     hasToken,
+    profileLoading,
+    canCreateTicket,
   } = useHelpdesk()
 
   const isLive = apiMode === 'live' && hasToken
@@ -33,12 +37,19 @@ export default function Dashboard() {
     ? null
     : activeOrg
       ? activeOrg.members || 0
-      : organizations.reduce((sum, org) => sum + (org.members || 0), 0)
+      : organizations.reduce(
+          (sum, org) => sum + (org.members || 0),
+          0
+        )
 
   // Do not display fabricated SLA analytics in live mode.
   const slaCompliance = isLive
     ? null
     : Number(kpiStats.slaCompliance)
+
+  const breachRisk = isLive
+    ? null
+    : kpiStats.breachRisk
 
   return (
     <div className="space-y-5">
@@ -50,11 +61,18 @@ export default function Dashboard() {
           >
             <span className="text-slate-400">Workspaces</span>
             <span className="text-slate-600">/</span>
+
             <span className="text-slate-400">
-              {activeOrg ? activeOrg.name || activeOrg.fullName : 'Global Queue'}
+              {activeOrg
+                ? activeOrg.name || activeOrg.fullName
+                : 'Global Queue'}
             </span>
+
             <span className="text-slate-600">/</span>
-            <span className="font-medium text-white">Tickets</span>
+
+            <span className="font-medium text-white">
+              Tickets
+            </span>
           </nav>
 
           <h1 className="sr-only">
@@ -62,15 +80,18 @@ export default function Dashboard() {
           </h1>
         </div>
 
-        <button
-          id="new-ticket-btn"
-          type="button"
-          onClick={() => setIsNewTicketOpen(true)}
-          className="rx-lime-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px]"
-        >
-          <Plus className="h-4 w-4 stroke-[2.5]" />
-          New Ticket
-        </button>
+        {/* Only permitted roles can create tickets */}
+        {canCreateTicket && (!isLive || !profileLoading) && (
+          <button
+            id="new-ticket-btn"
+            type="button"
+            onClick={() => setIsNewTicketOpen(true)}
+            className="rx-lime-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px]"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            New Ticket
+          </button>
+        )}
       </div>
 
       <section
@@ -95,9 +116,13 @@ export default function Dashboard() {
         <StatCard
           value={kpiStats.openCount}
           label="Open Tickets"
-          subtext={isLive ? 'Live ticket data' : '-12% vs yesterday'}
+          subtext={
+            isLive
+              ? 'Live ticket data'
+              : '-12% vs yesterday'
+          }
           accent="lime"
-          sparklineData={SPARKLINE_OPEN}
+          sparklineData={isLive ? undefined : SPARKLINE_OPEN}
           sparklineColor="#34D399"
           sparklineId="open-tickets"
         />
@@ -105,35 +130,51 @@ export default function Dashboard() {
         <StatCard
           value={kpiStats.avgResolutionText}
           label="Avg Resolution Time"
-          subtext={isLive ? 'Analytics unavailable' : 'Rolling 24h median'}
-          sparklineData={SPARKLINE_RESOLUTION}
+          subtext={
+            isLive
+              ? 'Analytics unavailable'
+              : 'Rolling 24h median'
+          }
+          sparklineData={
+            isLive ? undefined : SPARKLINE_RESOLUTION
+          }
           sparklineColor="#64748B"
           sparklineId="avg-resolution"
         />
 
         <StatCard
           value={
-            slaCompliance !== null && Number.isFinite(slaCompliance)
+            slaCompliance !== null &&
+            Number.isFinite(slaCompliance)
               ? `${slaCompliance.toFixed(1)}%`
               : 'N/A'
           }
           label="SLA Compliance"
           progressValue={
-            slaCompliance !== null && Number.isFinite(slaCompliance)
+            slaCompliance !== null &&
+            Number.isFinite(slaCompliance)
               ? slaCompliance
               : 0
           }
           progressTarget={
-            isLive ? 'Live SLA analytics not implemented' : 'Target: 98.0%'
+            isLive
+              ? 'Live SLA analytics not implemented'
+              : 'Target: 98.0%'
           }
         />
 
         <StatCard
           value={kpiStats.urgentCount}
           label="Urgent Tickets"
-          subtext={`${kpiStats.breachRisk} breach risk`}
+          subtext={
+            breachRisk === null
+              ? 'SLA analytics unavailable'
+              : `${breachRisk} breach risk`
+          }
           accent="coral"
-          sparklineData={SPARKLINE_URGENT}
+          sparklineData={
+            isLive ? undefined : SPARKLINE_URGENT
+          }
           sparklineColor="#F95738"
           sparklineId="urgent-tickets"
         />

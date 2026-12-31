@@ -36,17 +36,27 @@ export default function TicketTable({
   compact = false,
   pageSize = 6,
 }) {
+
   const {
-    orgScopedTickets,
-    orgMap,
-    agentMap,
-    globalSearch,
-    setActiveTicketId,
-    loadingTickets,
-    apiError,
-    setIsNewTicketOpen,
-    pushToast,
-  } = useHelpdesk()
+  orgScopedTickets,
+  orgMap,
+  agentMap,
+  globalSearch,
+  setActiveTicketId,
+  loadingTickets,
+  apiError,
+  setIsNewTicketOpen,
+  pushToast,
+  canCreateTicket,
+  apiMode,
+  hasToken,
+  profileLoading,
+} = useHelpdesk()
+
+const isLive = apiMode === 'live' && hasToken
+
+const showCreateButton =
+  canCreateTicket && (!isLive || !profileLoading)
 
   const [quickTab, setQuickTab] = useState('all')
   const [localSearch, setLocalSearch] = useState('')
@@ -342,13 +352,15 @@ export default function TicketTable({
                         Clear filters
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setIsNewTicketOpen(true)}
-                      className="rx-lime-btn rounded-lg px-3.5 py-1.5 text-[12px]"
-                    >
-                      + New Ticket
-                    </button>
+                      {showCreateButton && (
+                        <button
+                          type="button"
+                          onClick={() => setIsNewTicketOpen(true)}
+                          className="rx-lime-btn rounded-lg px-3.5 py-1.5 text-[12px]"
+                        >
+                          + New Ticket
+                        </button>
+                      )}
                   </div>
                 </td>
               </tr>

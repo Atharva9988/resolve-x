@@ -74,7 +74,11 @@ export function HelpdeskProvider({ children }) {
 
   // Authentication
   const [authProfile, setAuthProfile] = useState(() => getStoredProfile())
-  const [hasToken, setHasToken] = useState(() => Boolean(getTokens().access))
+
+  const [hasToken, setHasToken] = useState(
+    () => Boolean(getTokens().access)
+  )
+
   const [profileLoading, setProfileLoading] = useState(
     () => Boolean(getTokens().access)
   )
@@ -143,7 +147,7 @@ export function HelpdeskProvider({ children }) {
   }, [])
 
 
-  // Workspace preferences
+  // Workspace preference updates
   const updateSlaAlerts = useCallback((enabled) => {
     setSlaAlerts(enabled)
 
@@ -209,6 +213,16 @@ export function HelpdeskProvider({ children }) {
     if (!getTokens().access) {
       setProfileLoading(false)
       setAuthProfile(null)
+      setHasToken(false)
+
+      setApiModeState('mock')
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.API_MODE, 'mock')
+      } catch {
+        // Ignore storage errors
+      }
+
       return
     }
 
@@ -222,7 +236,7 @@ export function HelpdeskProvider({ children }) {
 
         setAuthProfile(profile)
         setHasToken(true)
-      } catch (error) {
+      } catch {
         if (cancelled) return
 
         logoutJwt()
@@ -257,7 +271,8 @@ export function HelpdeskProvider({ children }) {
 
   // SLA risk notifications
   useEffect(() => {
-    if (!slaAlerts) return
+    // Live SLA values are not currently provided by the backend.
+    if (!slaAlerts || apiMode === 'live') return
 
     tickets.forEach((ticket) => {
       const isActive =
@@ -281,7 +296,7 @@ export function HelpdeskProvider({ children }) {
         )
       }
     })
-  }, [tickets, slaAlerts, pushToast])
+  }, [tickets, slaAlerts, apiMode, pushToast])
 
 
   // API mode
@@ -433,41 +448,6 @@ export function HelpdeskProvider({ children }) {
   }, [apiMode, hasToken])
 
 
-  // Fetch agents
-  useEffect(() => {
-    if (apiMode !== 'live' || !hasToken || !getTokens().access) return
-
-    let cancelled = false
-
-    apiFetchAgents()
-      .then((data) => {
-        if (cancelled) return
-
-        const list = Array.isArray(data) ? data : data?.results || []
-
-        setAgents(
-          list.map((agent) => ({
-            ...agent,
-            name: agent.username,
-            team: agent.role.replaceAll('_', ' '),
-            capacity: null,
-            resolvedToday: null,
-            avgResponseMin: null,
-          }))
-        )
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setApiError(extractApiError(error))
-        }
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [apiMode, hasToken])
-
-
   // Sign in
   const signIn = useCallback(
     async ({ username, password }) => {
@@ -517,6 +497,217 @@ export function HelpdeskProvider({ children }) {
   }, [pushToast])
 
 
+  // Organization lookup
+  const orgMap = useMemo(() => {
+    const map = {}
+
+    organizations.forEach((o) => {
+      map[o.id] = o
+    })
+
+    return map
+  }, [organizations])
+
+
+  // Agent lookup
+  const agentMap = useMemo(() => {
+    const map = {}
+
+    agents.forEach((a) => {
+      map[a.id] = a
+    })
+
+    return map
+  }, [agents])
+
+
+  // Authenticated user identity
+  const currentUser = useMemo(() => {
+    if (apiMode === 'live') {
+      if (!authProfile) return null
+
+      return {
+        ...authProfile,
+        name: authProfile.username,
+      }
+    }
+
+    return CURRENT_USER
+  }, [apiMode, authProfile])
+
+
+  // Authenticated role and permissions
+  const userRole = currentUser?.role || null
+
+  const isCustomer = userRole === 'CUSTOMER'
+  const isAgent = userRole === 'AGENT'
+  const isManager = userRole === 'MANAGER'
+  const isOrgAdmin = userRole === 'ORG_ADMIN'
+
+  const canCreateTicket =
+    isCustomer || isManager || isOrgAdmin
+
+  const canUpdateTicketStatus =
+    isAgent || isManager || isOrgAdmin
+
+  const canEditTicket =
+    isManager || isOrgAdmin
+
+  const canAssignTickets =
+    isManager || isOrgAdmin
+
+  const canUploadAttachments =
+    isCustomer || isAgent || isManager || isOrgAdmin
+
+  const canViewAgentDirectory =
+    isAgent || isManager || isOrgAdmin
+
+
+  // Fetch agents only for roles allowed by the backend
+  useEffect(() => {
+    if (
+      apiMode !== 'live' ||
+      !hasToken ||
+      !getTokens().access ||
+      !canViewAgentDirectory
+    ) {
+      if (apiMode === 'live') {
+        setAgents([])
+      }
+
+      return
+    }
+
+    let cancelled = false
+
+    apiFetchAgents()
+      .then((data) => {
+        if (cancelled) return
+
+        const list = Array.isArray(data)
+          ? data
+          : data?.results || []
+
+        setAgents(
+          list.map((agent) => ({
+            ...agent,
+            name: agent.username,
+            team: agent.role.replaceAll('_', ' '),
+            capacity: null,
+            resolvedToday: null,
+            avgResponseMin: null,
+          }))
+        )
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setApiError(extractApiError(error))
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [apiMode, hasToken, canViewAgentDirectory])
+
+
+  // Organization-scoped tickets
+  const orgScopedTickets = useMemo(() => {
+    if (selectedOrgId === 'all') return tickets
+
+    return tickets.filter(
+      (t) => String(t.organization) === String(selectedOrgId)
+    )
+  }, [tickets, selectedOrgId])
+
+
+  // Active ticket
+  const activeTicket = useMemo(
+    () => tickets.find((t) => t.id === activeTicketId) || null,
+    [tickets, activeTicketId]
+  )
+
+
+  // Unread notifications
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  )
+
+
+  // Dashboard KPI statistics
+  const kpiStats = useMemo(() => {
+    const base = orgScopedTickets
+
+    const openCount = base.filter(
+      (t) => t.status === 'open' || t.status === 'in_progress'
+    ).length
+
+    const urgentCount = base.filter(
+      (t) =>
+        t.priority === 'urgent' &&
+        t.status !== 'closed' &&
+        t.status !== 'resolved'
+    ).length
+
+    const resolvedCount = base.filter(
+      (t) =>
+        t.status === 'resolved' || t.status === 'closed'
+    ).length
+
+    const unassignedCount = base.filter(
+      (t) =>
+        !t.assigned_to &&
+        t.status !== 'closed' &&
+        t.status !== 'resolved'
+    ).length
+
+    const selectedOrg =
+      selectedOrgId === 'all'
+        ? null
+        : orgMap[Number(selectedOrgId)]
+
+    const activeOrgsCount = selectedOrg ? 1 : organizations.length
+
+    // Live SLA metrics are not currently provided by the backend.
+    const slaCompliance =
+      apiMode === 'live'
+        ? null
+        : selectedOrg
+          ? selectedOrg.slaCurrent
+          : 99.1
+
+    const breachRisk =
+      apiMode === 'live'
+        ? null
+        : base.filter(
+            (t) =>
+              t.slaMinutes > 0 &&
+              t.slaMinutes <= 45 &&
+              t.status !== 'resolved' &&
+              t.status !== 'closed'
+          ).length
+
+    return {
+      activeOrgsCount,
+      openCount,
+      urgentCount,
+      resolvedCount,
+      unassignedCount,
+      totalCount: base.length,
+      slaCompliance,
+      breachRisk,
+      avgResolutionText: apiMode === 'live' ? '—' : '14m 22s',
+    }
+  }, [
+    orgScopedTickets,
+    selectedOrgId,
+    orgMap,
+    apiMode,
+    organizations,
+  ])
+
+
   // Create ticket
   const createTicket = useCallback(
     async ({
@@ -531,6 +722,18 @@ export function HelpdeskProvider({ children }) {
       if (apiMode === 'live') {
         if (!hasToken || !getTokens().access) {
           throw new Error('Your session has expired. Please sign in again.')
+        }
+
+        if (!canCreateTicket) {
+          throw new Error(
+            'Your role does not have permission to create tickets.'
+          )
+        }
+
+        if (assignedTo && !canAssignTickets) {
+          throw new Error(
+            'Your role does not have permission to assign tickets.'
+          )
         }
 
         const created = await apiCreateTicket({
@@ -643,6 +846,8 @@ export function HelpdeskProvider({ children }) {
     [
       apiMode,
       hasToken,
+      canCreateTicket,
+      canAssignTickets,
       tickets,
       pushToast,
       playUrgentTicketSound,
@@ -657,6 +862,28 @@ export function HelpdeskProvider({ children }) {
       if (apiMode === 'live') {
         if (!hasToken || !getTokens().access) {
           throw new Error('Your session has expired. Please sign in again.')
+        }
+
+        if (!canUpdateTicketStatus) {
+          throw new Error(
+            'Your role does not have permission to update tickets.'
+          )
+        }
+
+        if (
+          isAgent &&
+          Object.keys(patch).some((key) => key !== 'status')
+        ) {
+          throw new Error('Agents can only update ticket status.')
+        }
+
+        if (
+          Object.prototype.hasOwnProperty.call(patch, 'assigned_to') &&
+          !canAssignTickets
+        ) {
+          throw new Error(
+            'Your role does not have permission to assign tickets.'
+          )
         }
 
         const updated = await apiUpdateTicket(ticketId, patch)
@@ -682,6 +909,7 @@ export function HelpdeskProvider({ children }) {
         return updated
       }
 
+      // Mock mode
       const nowIso = new Date().toISOString()
 
       setTickets((prev) =>
@@ -709,7 +937,14 @@ export function HelpdeskProvider({ children }) {
 
       return patch
     },
-    [apiMode, hasToken, pushToast]
+    [
+      apiMode,
+      hasToken,
+      canUpdateTicketStatus,
+      canAssignTickets,
+      isAgent,
+      pushToast,
+    ]
   )
 
 
@@ -745,6 +980,12 @@ export function HelpdeskProvider({ children }) {
           throw new Error('Your session has expired. Please sign in again.')
         }
 
+        if (!canUploadAttachments) {
+          throw new Error(
+            'Your role does not have permission to upload attachments.'
+          )
+        }
+
         const created = await apiUploadAttachment(ticketId, file)
 
         setTickets((prev) =>
@@ -763,6 +1004,7 @@ export function HelpdeskProvider({ children }) {
         return created
       }
 
+      // Mock mode
       const mockAttachment = {
         id: Date.now(),
         original_filename: file.name,
@@ -790,7 +1032,7 @@ export function HelpdeskProvider({ children }) {
 
       return mockAttachment
     },
-    [apiMode, hasToken, pushToast]
+    [apiMode, hasToken, canUploadAttachments, pushToast]
   )
 
 
@@ -810,135 +1052,6 @@ export function HelpdeskProvider({ children }) {
   }, [])
 
 
-  // Organization lookup
-  const orgMap = useMemo(() => {
-    const map = {}
-
-    organizations.forEach((o) => {
-      map[o.id] = o
-    })
-
-    return map
-  }, [organizations])
-
-
-  // Agent lookup
-  const agentMap = useMemo(() => {
-    const map = {}
-
-    agents.forEach((a) => {
-      map[a.id] = a
-    })
-
-    return map
-  }, [agents])
-
-
-  // Organization-scoped tickets
-  const orgScopedTickets = useMemo(() => {
-    if (selectedOrgId === 'all') return tickets
-
-    return tickets.filter(
-      (t) => String(t.organization) === String(selectedOrgId)
-    )
-  }, [tickets, selectedOrgId])
-
-
-  // Active ticket
-  const activeTicket = useMemo(
-    () => tickets.find((t) => t.id === activeTicketId) || null,
-    [tickets, activeTicketId]
-  )
-
-
-  // Unread notifications
-  const unreadCount = useMemo(
-    () => notifications.filter((n) => !n.read).length,
-    [notifications]
-  )
-
-
-  // Dashboard KPI statistics
-  const kpiStats = useMemo(() => {
-    const base = orgScopedTickets
-
-    const openCount = base.filter(
-      (t) => t.status === 'open' || t.status === 'in_progress'
-    ).length
-
-    const urgentCount = base.filter(
-      (t) =>
-        t.priority === 'urgent' &&
-        t.status !== 'closed' &&
-        t.status !== 'resolved'
-    ).length
-
-    const resolvedCount = base.filter(
-      (t) =>
-        t.status === 'resolved' || t.status === 'closed'
-    ).length
-
-    const unassignedCount = base.filter(
-      (t) =>
-        !t.assigned_to &&
-        t.status !== 'closed' &&
-        t.status !== 'resolved'
-    ).length
-
-    const selectedOrg =
-      selectedOrgId === 'all'
-        ? null
-        : orgMap[Number(selectedOrgId)]
-
-    const activeOrgsCount = selectedOrg ? 1 : organizations.length
-
-    const slaCompliance = selectedOrg
-      ? selectedOrg.slaCurrent
-      : 99.1
-
-    const breachRisk = base.filter(
-      (t) =>
-        t.slaMinutes > 0 &&
-        t.slaMinutes <= 45 &&
-        t.status !== 'resolved' &&
-        t.status !== 'closed'
-    ).length
-
-    return {
-      activeOrgsCount,
-      openCount,
-      urgentCount,
-      resolvedCount,
-      unassignedCount,
-      totalCount: base.length,
-      slaCompliance,
-      breachRisk,
-      avgResolutionText: apiMode === 'live' ? '—' : '14m 22s',
-    }
-  }, [
-    orgScopedTickets,
-    selectedOrgId,
-    orgMap,
-    apiMode,
-    organizations,
-  ])
-
-
-  // Authenticated user identity
-  const currentUser = useMemo(() => {
-    if (apiMode === 'live') {
-      if (!authProfile) return null
-
-      return {
-        ...authProfile,
-        name: authProfile.username,
-      }
-    }
-
-    return CURRENT_USER
-  }, [apiMode, authProfile])
-
-
   // Context value
   const value = useMemo(
     () => ({
@@ -946,16 +1059,32 @@ export function HelpdeskProvider({ children }) {
       authProfile,
       profileLoading,
 
+      // Role and permissions
+      userRole,
+      isCustomer,
+      isAgent,
+      isManager,
+      isOrgAdmin,
+      canCreateTicket,
+      canUpdateTicketStatus,
+      canEditTicket,
+      canAssignTickets,
+      canUploadAttachments,
+      canViewAgentDirectory,
+
+      // Organizations and agents
       organizations,
       agents,
       orgMap,
       agentMap,
 
+      // Tickets
       tickets,
       orgScopedTickets,
       loadingTickets,
       apiError,
 
+      // API configuration
       apiMode,
       apiUrl,
       hasToken,
@@ -964,41 +1093,50 @@ export function HelpdeskProvider({ children }) {
       updateApiUrl,
       loadLiveTickets,
 
+      // Authentication
       signIn,
       signOut,
 
+      // Filters
       selectedOrgId,
       setSelectedOrgId,
 
       globalSearch,
       setGlobalSearch,
 
+      // Notifications
       notifications,
       unreadCount,
       markAllNotificationsRead,
       markNotificationRead,
 
+      // Modals
       isNewTicketOpen,
       setIsNewTicketOpen,
 
       isAuthModalOpen,
       setIsAuthModalOpen,
 
+      // Active ticket
       activeTicket,
       activeTicketId,
       setActiveTicketId,
 
+      // Ticket operations
       createTicket,
       updateTicket,
       loadAttachmentsForTicket,
       addAttachmentToTicket,
 
+      // Dashboard statistics
       kpiStats,
 
+      // Toast notifications
       toasts,
       pushToast,
       dismissToast,
 
+      // Workspace preferences
       slaAlerts,
       soundAlerts,
       updateSlaAlerts,
@@ -1008,46 +1146,72 @@ export function HelpdeskProvider({ children }) {
       currentUser,
       authProfile,
       profileLoading,
+
+      userRole,
+      isCustomer,
+      isAgent,
+      isManager,
+      isOrgAdmin,
+      canCreateTicket,
+      canUpdateTicketStatus,
+      canEditTicket,
+      canAssignTickets,
+      canUploadAttachments,
+      canViewAgentDirectory,
+
       organizations,
       agents,
       orgMap,
       agentMap,
+
       tickets,
       orgScopedTickets,
       loadingTickets,
       apiError,
+
       apiMode,
       apiUrl,
       hasToken,
+
       setApiMode,
       updateApiUrl,
       loadLiveTickets,
+
       signIn,
       signOut,
+
       selectedOrgId,
       globalSearch,
+
       notifications,
       unreadCount,
       markAllNotificationsRead,
       markNotificationRead,
+
       isNewTicketOpen,
       isAuthModalOpen,
+
       activeTicket,
       activeTicketId,
+
       createTicket,
       updateTicket,
       loadAttachmentsForTicket,
       addAttachmentToTicket,
+
       kpiStats,
+
       toasts,
       pushToast,
       dismissToast,
+
       slaAlerts,
       soundAlerts,
       updateSlaAlerts,
       updateSoundAlerts,
     ]
   )
+
 
   return (
     <HelpdeskContext.Provider value={value}>
