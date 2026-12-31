@@ -15,6 +15,7 @@ import {
   updateTicket as apiUpdateTicket,
   uploadTicketAttachment as apiUploadAttachment,
 } from '../services/ticketService'
+import { fetchOrganizations as apiFetchOrganizations } from '../services/organizationService'
 import { extractApiError, formatTicketCode } from '../utils/formatters'
 
 const HelpdeskContext = createContext(null)
@@ -33,6 +34,7 @@ export function HelpdeskProvider({ children }) {
   const [hasToken, setHasToken] = useState(() => Boolean(getTokens().access))
 
   const [tickets, setTickets] = useState(INITIAL_MOCK_TICKETS)
+  const [organizations, setOrganizations] = useState(MOCK_ORGANIZATIONS)
   const [loadingTickets, setLoadingTickets] = useState(false)
   const [apiError, setApiError] = useState(null)
 
@@ -70,6 +72,7 @@ export function HelpdeskProvider({ children }) {
       }
       if (next === 'mock') {
         setTickets(INITIAL_MOCK_TICKETS)
+        setOrganizations(MOCK_ORGANIZATIONS)
         pushToast('Switched to Mock Data mode.', 'info')
       } else {
         pushToast('Live DRF API mode enabled.', 'info')
@@ -139,6 +142,26 @@ export function HelpdeskProvider({ children }) {
     }
   }, [apiMode, hasToken])
 
+  useEffect(() => {
+    if (apiMode !== 'live' || !hasToken || !getTokens().access) return
+
+    let cancelled = false
+
+    apiFetchOrganizations()
+      .then((data) => {
+        if (cancelled) return
+        const list = Array.isArray(data) ? data : data?.results || []
+        setOrganizations(list)
+      })
+      .catch((error) => {
+        if (!cancelled) setApiError(extractApiError(error))
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [apiMode, hasToken])
+
   const signIn = useCallback(
     async ({ username, password }) => {
       const { profile } = await loginWithJwt({ username, password })
@@ -167,6 +190,7 @@ export function HelpdeskProvider({ children }) {
       // Ignore storage errors
     }
     setTickets(INITIAL_MOCK_TICKETS)
+    setOrganizations(MOCK_ORGANIZATIONS)
     pushToast('Signed out and returned to Mock Data mode.', 'info')
   }, [pushToast])
 
@@ -349,11 +373,11 @@ export function HelpdeskProvider({ children }) {
 
   const orgMap = useMemo(() => {
     const map = {}
-    MOCK_ORGANIZATIONS.forEach((o) => {
+    organizations.forEach((o) => {
       map[o.id] = o
     })
     return map
-  }, [])
+  }, [organizations])
 
   const agentMap = useMemo(() => {
     const map = {}
@@ -392,7 +416,7 @@ export function HelpdeskProvider({ children }) {
     ).length
 
     const selectedOrg = selectedOrgId === 'all' ? null : orgMap[Number(selectedOrgId)]
-    const activeOrgsCount = selectedOrg ? 1 : MOCK_ORGANIZATIONS.length
+    const activeOrgsCount = selectedOrg ? 1 : organizations.length
     const slaCompliance = selectedOrg ? selectedOrg.slaCurrent : 99.1
     const breachRisk = base.filter(
       (t) => t.slaMinutes > 0 && t.slaMinutes <= 45 && t.status !== 'resolved' && t.status !== 'closed'
@@ -409,14 +433,14 @@ export function HelpdeskProvider({ children }) {
       breachRisk,
       avgResolutionText: apiMode === 'live' ? '—' : '14m 22s',
     }
-  }, [orgScopedTickets, selectedOrgId, orgMap, apiMode])
+  }, [orgScopedTickets, selectedOrgId, orgMap, apiMode, organizations])
 
   const value = useMemo(
     () => ({
       currentUser: authProfile
         ? { ...CURRENT_USER, username: authProfile.username, name: authProfile.username }
         : CURRENT_USER,
-      organizations: MOCK_ORGANIZATIONS,
+      organizations,
       agents: MOCK_AGENTS,
       orgMap,
       agentMap,
@@ -458,6 +482,7 @@ export function HelpdeskProvider({ children }) {
     }),
     [
       authProfile,
+      organizations,
       orgMap,
       agentMap,
       tickets,
