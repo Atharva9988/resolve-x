@@ -1,10 +1,11 @@
 
+from django.shortcuts import get_object_or_404
+
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
-from django.shortcuts import get_object_or_404
 
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -12,32 +13,85 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from tickets.models import Ticket, TicketAttachment
 from tickets.serializers import TicketSerializer, TicketAttachmentSerializer
 from tickets.pagination import TicketPagination
-from .permissions import IsCustomer, IsAgent, IsManager, IsOrgAdmin
+
+from .permissions import (
+    IsCustomer,
+    IsAgent,
+    IsManager,
+    IsOrgAdmin,
+)
 
 from drf_spectacular.utils import extend_schema
 
 
-class TicketListView(APIView):
+def get_user_tickets(user):
+    """
+    Return tickets visible to the authenticated user.
+    """
 
-    queryset = Ticket.objects.none()
+    if not user.organization_id:
+        raise NotFound(
+            "User is not associated with any organization."
+        )
+
+    tickets = Ticket.objects.filter(
+        organization_id=user.organization_id
+    )
+
+    if user.role == user.Role.CUSTOMER:
+        return tickets.filter(created_by=user)
+
+    elif user.role == user.Role.AGENT:
+        return tickets.filter(assigned_to=user)
+
+    elif user.role in [
+        user.Role.MANAGER,
+        user.Role.ORG_ADMIN,
+    ]:
+        return tickets
+
+    raise PermissionDenied(
+        "You do not have permission to access tickets."
+    )
+
+
+class TicketListView(APIView):
 
     filter_backends = [
         DjangoFilterBackend,
         SearchFilter,
-        OrderingFilter
+        OrderingFilter,
     ]
 
-    filterset_fields = ['status', 'priority', 'assigned_to']
-    search_fields = ['title', 'description']
-    ordering_fields = ['created_at', 'updated_at', 'priority']
+    filterset_fields = [
+        'status',
+        'priority',
+        'assigned_to',
+    ]
+
+    search_fields = [
+        'title',
+        'description',
+    ]
+
+    ordering_fields = [
+        'created_at',
+        'updated_at',
+        'priority',
+    ]
+
     ordering = ['-created_at']
 
     def get_permissions(self):
         if self.request.method == 'GET':
-            return [(IsCustomer | IsAgent | IsManager | IsOrgAdmin)()]
+            return [
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
+            ]
 
         elif self.request.method == 'POST':
-            return [(IsCustomer | IsManager | IsOrgAdmin)()]
+            return [
+                (IsCustomer | IsManager | IsOrgAdmin)()
+            ]
 
         return [IsAuthenticated()]
 
@@ -48,20 +102,8 @@ class TicketListView(APIView):
     )
     def get(self, request):
 
-        if not request.user.organization:
-            return Response([])
+        tickets = get_user_tickets(request.user)
 
-        tickets = Ticket.objects.filter(
-            organization=request.user.organization
-        )
-
-        if request.user.role == request.user.Role.CUSTOMER:
-            tickets = tickets.filter(created_by=request.user)
-
-        elif request.user.role == request.user.Role.AGENT:
-            tickets = tickets.filter(assigned_to=request.user)
-
-        # Apply filtering, searching and ordering
         for backend in self.filter_backends:
             tickets = backend().filter_queryset(
                 request,
@@ -77,9 +119,14 @@ class TicketListView(APIView):
             view=self
         )
 
-        serializer = TicketSerializer(page, many=True)
+        serializer = TicketSerializer(
+            page,
+            many=True
+        )
 
-        return paginator.get_paginated_response(serializer.data)
+        return paginator.get_paginated_response(
+            serializer.data
+        )
 
     @extend_schema(
         operation_id='ticket_create',
@@ -89,9 +136,11 @@ class TicketListView(APIView):
     )
     def post(self, request):
 
-        if not request.user.organization:
+        if not request.user.organization_id:
             return Response(
-                {"error": "User is not associated with any organization"},
+                {
+                    "error": "User is not associated with any organization."
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -100,26 +149,23 @@ class TicketListView(APIView):
             context={'request': request}
         )
 
-        if serializer.is_valid():
-            serializer.save(
-                created_by=request.user,
-                organization=request.user.organization
-            )
+        serializer.is_valid(raise_exception=True)
 
-            return Response(
-                serializer.data,
-                status=status.HTTP_201_CREATED
-            )
+        serializer.save(
+            created_by=request.user,
+            organization=request.user.organization
+        )
 
         return Response(
-            serializer.errors,
-            status=status.HTTP_400_BAD_REQUEST
+            serializer.data,
+            status=status.HTTP_201_CREATED
         )
 
 
 class TicketDetailView(APIView):
 
     def get_permissions(self):
+
         if self.request.method == 'GET':
             return [
                 (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
@@ -134,28 +180,12 @@ class TicketDetailView(APIView):
 
     def get_object(self, pk):
 
-        request = self.request
+        tickets = get_user_tickets(self.request.user)
 
-        if not request.user.organization:
-            raise NotFound(
-                "User is not associated with any organization."
-            )
-
-        tickets = Ticket.objects.filter(
-            organization=request.user.organization
+        return get_object_or_404(
+            tickets,
+            pk=pk
         )
-
-        if request.user.role == request.user.Role.CUSTOMER:
-            tickets = tickets.filter(
-                created_by=request.user
-            )
-
-        elif request.user.role == request.user.Role.AGENT:
-            tickets = tickets.filter(
-                assigned_to=request.user
-            )
-
-        return get_object_or_404(tickets, pk=pk)
 
     @extend_schema(
         operation_id='ticket_retrieve',
@@ -185,7 +215,9 @@ class TicketDetailView(APIView):
             and 'assigned_to' in request.data
         ):
             return Response(
-                {"error": "Agents cannot assign tickets."},
+                {
+                    "error": "Agents cannot assign tickets."
+                },
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -196,40 +228,31 @@ class TicketDetailView(APIView):
             context={'request': request}
         )
 
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data)
+        serializer.is_valid(raise_exception=True)
 
-        return Response(
-            serializer.errors,
-            status=status.HTTP_400_BAD_REQUEST
-        )
+        serializer.save()
+
+        return Response(serializer.data)
 
 
 class TicketAttachmentListCreateView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method in ['GET', 'POST']:
+            return [
+                (IsCustomer | IsAgent | IsManager | IsOrgAdmin)()
+            ]
+
+        return [IsAuthenticated()]
 
     def get_ticket(self, pk):
 
-        user = self.request.user
+        tickets = get_user_tickets(self.request.user)
 
-        if not user.organization:
-            raise NotFound(
-                "User is not associated with any organization."
-            )
-
-        tickets = Ticket.objects.filter(
-            organization=user.organization
+        return get_object_or_404(
+            tickets,
+            pk=pk
         )
-
-        if user.role == user.Role.CUSTOMER:
-            tickets = tickets.filter(created_by=user)
-
-        elif user.role == user.Role.AGENT:
-            tickets = tickets.filter(assigned_to=user)
-
-        return get_object_or_404(tickets, pk=pk)
 
     @extend_schema(
         operation_id='ticket_attachment_list',
@@ -279,19 +302,15 @@ class TicketAttachmentListCreateView(APIView):
             data=request.data
         )
 
-        if serializer.is_valid():
-            serializer.save(
-                ticket=ticket,
-                uploaded_by=request.user,
-                original_filename=uploaded_file.name
-            )
+        serializer.is_valid(raise_exception=True)
 
-            return Response(
-                serializer.data,
-                status=status.HTTP_201_CREATED
-            )
+        serializer.save(
+            ticket=ticket,
+            uploaded_by=request.user,
+            original_filename=uploaded_file.name
+        )
 
         return Response(
-            serializer.errors,
-            status=status.HTTP_400_BAD_REQUEST
+            serializer.data,
+            status=status.HTTP_201_CREATED
         )
