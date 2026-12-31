@@ -473,10 +473,17 @@ export function HelpdeskProvider({ children }) {
   )
 
 
-  // Sign out
-  const signOut = useCallback(() => {
-    logoutJwt()
+// Sign out
+const signOut = useCallback(async () => {
+  let serverLogoutSucceeded = false
 
+  try {
+    await logoutJwt()
+    serverLogoutSucceeded = true
+  } catch (error) {
+    console.error('Backend logout failed:', error)
+  } finally {
+    // Clear application authentication state.
     setAuthProfile(null)
     setHasToken(false)
     setProfileLoading(false)
@@ -493,8 +500,15 @@ export function HelpdeskProvider({ children }) {
     setOrganizations(MOCK_ORGANIZATIONS)
     setAgents(MOCK_AGENTS)
 
-    pushToast('Signed out and returned to Mock Data mode.', 'info')
-  }, [pushToast])
+    pushToast(
+      serverLogoutSucceeded
+        ? 'Signed out successfully.'
+        : 'Local session cleared. Backend logout could not be confirmed.',
+      serverLogoutSucceeded ? 'success' : 'info'
+    )
+  }
+}, [pushToast])
+
 
 
   // Organization lookup

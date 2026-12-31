@@ -1,5 +1,10 @@
 
-import api, { clearTokens, setTokens, STORAGE_KEYS } from './api'
+import api, {
+  clearTokens,
+  getTokens,
+  setTokens,
+  STORAGE_KEYS,
+} from './api'
 
 function saveProfile(profile) {
   try {
@@ -24,15 +29,6 @@ export async function fetchCurrentUser() {
 
   return profile
 }
-
-/**
- * SimpleJWT authentication service.
- *
- * Endpoints:
- *   POST /api/auth/token/
- *   POST /api/auth/token/refresh/
- *   GET  /api/auth/me/
- */
 
 export async function loginWithJwt({ username, password }) {
   const { data } = await api.post('/api/auth/token/', {
@@ -78,13 +74,24 @@ export async function refreshJwtToken(refresh) {
   return data
 }
 
-export function logoutJwt() {
-  clearTokens()
+export async function logoutJwt() {
+  const { refresh } = getTokens()
 
   try {
-    localStorage.removeItem(STORAGE_KEYS.USER_PROFILE)
-  } catch {
-    // Ignore storage errors
+    if (refresh) {
+      await api.post('/api/auth/logout/', {
+        refresh,
+      })
+    }
+  } finally {
+    // Always clear local credentials, even if the API request fails.
+    clearTokens()
+
+    try {
+      localStorage.removeItem(STORAGE_KEYS.USER_PROFILE)
+    } catch {
+      // Ignore storage errors
+    }
   }
 }
 
