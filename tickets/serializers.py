@@ -9,18 +9,19 @@ from .models import Ticket, TicketAttachment
 
 class TicketSerializer(serializers.ModelSerializer):
 
+    def get_request_user(self):
+        if request := self.context.get('request'):
+            return request.user
+
+        raise serializers.ValidationError(
+            "Request context is required."
+        )
+
     def validate_assigned_to(self, value):
         if value is None:
             return value
 
-        request = self.context.get('request')
-
-        if not request:
-            raise serializers.ValidationError(
-                "Request context is required."
-            )
-
-        user = request.user
+        user = self.get_request_user()
 
         if user.role not in [
             user.Role.MANAGER,
@@ -87,14 +88,7 @@ class TicketSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        request = self.context.get('request')
-
-        if not request:
-            raise serializers.ValidationError(
-                "Request context is required."
-            )
-
-        user = request.user
+        user = self.get_request_user()
 
         protected_fields = {
             'id',
@@ -105,9 +99,8 @@ class TicketSerializer(serializers.ModelSerializer):
         }
 
         submitted_fields = set(self.initial_data.keys())
-        invalid_fields = submitted_fields.intersection(protected_fields)
 
-        if invalid_fields:
+        if invalid_fields := submitted_fields.intersection(protected_fields):
             raise serializers.ValidationError({
                 field: "This field cannot be modified directly."
                 for field in invalid_fields
@@ -129,9 +122,7 @@ class TicketSerializer(serializers.ModelSerializer):
         if user.role == user.Role.AGENT and self.instance:
             allowed_fields = {'status'}
 
-            invalid_updates = submitted_fields - allowed_fields
-
-            if invalid_updates:
+            if invalid_updates := submitted_fields - allowed_fields:
                 raise serializers.ValidationError({
                     field: "Agents can only update ticket status."
                     for field in invalid_updates
@@ -221,10 +212,10 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
                             "Invalid DOCX file."
                         )
 
-            except (BadZipFile, OSError):
+            except (BadZipFile, OSError) as exc:
                 raise serializers.ValidationError(
                     "Invalid DOCX file."
-                )
+                ) from exc
 
             finally:
                 value.seek(0)
@@ -241,10 +232,10 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
 
                 content.decode('utf-8')
 
-            except UnicodeDecodeError:
+            except UnicodeDecodeError as exc:
                 raise serializers.ValidationError(
                     "Text file must use UTF-8 encoding."
-                )
+                ) from exc
 
             finally:
                 value.seek(0)

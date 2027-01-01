@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser
 
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -102,7 +103,6 @@ class TicketListView(APIView):
         responses=TicketSerializer(many=True),
     )
     def get(self, request):
-
         tickets = get_user_tickets(request.user)
 
         for backend in self.filter_backends:
@@ -113,7 +113,6 @@ class TicketListView(APIView):
             )
 
         paginator = TicketPagination()
-
         page = paginator.paginate_queryset(
             tickets,
             request,
@@ -126,9 +125,7 @@ class TicketListView(APIView):
             context={'request': request},
         )
 
-        return paginator.get_paginated_response(
-            serializer.data
-        )
+        return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(
         operation_id='ticket_create',
@@ -137,19 +134,15 @@ class TicketListView(APIView):
         responses={201: TicketSerializer},
     )
     def post(self, request):
-
         serializer = TicketSerializer(
             data=request.data,
             context={'request': request},
         )
-
         serializer.is_valid(raise_exception=True)
-
         serializer.save(
             created_by=request.user,
             organization=request.user.organization,
         )
-
         return Response(
             serializer.data,
             status=status.HTTP_201_CREATED,
@@ -176,13 +169,8 @@ class TicketDetailView(APIView):
         return [IsAuthenticated()]
 
     def get_object(self, pk):
-
         tickets = get_user_tickets(self.request.user)
-
-        return get_object_or_404(
-            tickets,
-            pk=pk,
-        )
+        return get_object_or_404(tickets, pk=pk)
 
     @extend_schema(
         operation_id='ticket_retrieve',
@@ -190,14 +178,11 @@ class TicketDetailView(APIView):
         responses=TicketSerializer,
     )
     def get(self, request, pk):
-
         ticket = self.get_object(pk)
-
         serializer = TicketSerializer(
             ticket,
             context={'request': request},
         )
-
         return Response(serializer.data)
 
     @extend_schema(
@@ -207,24 +192,21 @@ class TicketDetailView(APIView):
         responses=TicketSerializer,
     )
     def patch(self, request, pk):
-
         ticket = self.get_object(pk)
-
         serializer = TicketSerializer(
             ticket,
             data=request.data,
             partial=True,
             context={'request': request},
         )
-
         serializer.is_valid(raise_exception=True)
-
         serializer.save()
-
         return Response(serializer.data)
 
 
 class TicketAttachmentListCreateView(APIView):
+
+    parser_classes = [MultiPartParser, FormParser]
 
     def get_permissions(self):
         if self.request.method in ['GET', 'POST']:
@@ -233,17 +215,11 @@ class TicketAttachmentListCreateView(APIView):
                 HasOrganization(),
                 (IsCustomer | IsAgent | IsManager | IsOrgAdmin)(),
             ]
-
         return [IsAuthenticated()]
 
     def get_ticket(self, pk):
-
         tickets = get_user_tickets(self.request.user)
-
-        return get_object_or_404(
-            tickets,
-            pk=pk,
-        )
+        return get_object_or_404(tickets, pk=pk)
 
     @extend_schema(
         operation_id='ticket_attachment_list',
@@ -251,30 +227,24 @@ class TicketAttachmentListCreateView(APIView):
         responses=TicketAttachmentSerializer(many=True),
     )
     def get(self, request, pk):
-
         ticket = self.get_ticket(pk)
-
-        attachments = TicketAttachment.objects.filter(
-            ticket=ticket
-        )
-
+        attachments = TicketAttachment.objects.filter(ticket=ticket)
         serializer = TicketAttachmentSerializer(
             attachments,
             many=True,
         )
-
         return Response(serializer.data)
 
     @extend_schema(
         operation_id='ticket_attachment_create',
         description='Upload an attachment to a ticket. Maximum file size: 10 MB.',
-        request=TicketAttachmentSerializer,
+        request={
+            'multipart/form-data': TicketAttachmentSerializer
+        },
         responses={201: TicketAttachmentSerializer},
     )
     def post(self, request, pk):
-
         ticket = self.get_ticket(pk)
-
         uploaded_file = request.FILES.get('file')
 
         if not uploaded_file:
@@ -292,15 +262,12 @@ class TicketAttachmentListCreateView(APIView):
         serializer = TicketAttachmentSerializer(
             data=request.data,
         )
-
         serializer.is_valid(raise_exception=True)
-
         serializer.save(
             ticket=ticket,
             uploaded_by=request.user,
             original_filename=uploaded_file.name,
         )
-
         return Response(
             serializer.data,
             status=status.HTTP_201_CREATED,
