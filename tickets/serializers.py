@@ -1,6 +1,7 @@
-
 from pathlib import Path
 from zipfile import ZipFile, BadZipFile
+
+from django.urls import reverse
 
 from rest_framework import serializers
 
@@ -106,7 +107,6 @@ class TicketSerializer(serializers.ModelSerializer):
                 for field in invalid_fields
             })
 
-        # Customers cannot assign tickets or choose an initial status.
         if user.role == user.Role.CUSTOMER:
             if 'assigned_to' in submitted_fields:
                 raise serializers.ValidationError({
@@ -118,7 +118,6 @@ class TicketSerializer(serializers.ModelSerializer):
                     'status': "New tickets must use the default open status."
                 })
 
-        # Agents can only change ticket status.
         if user.role == user.Role.AGENT and self.instance:
             allowed_fields = {'status'}
 
@@ -155,6 +154,30 @@ class TicketSerializer(serializers.ModelSerializer):
         )
 
 
+class AttachmentFileField(serializers.FileField):
+
+    def to_representation(self, value):
+        attachment = self.parent.instance
+
+        if not attachment:
+            return None
+
+        if not attachment.cloudinary_public_id and not value:
+            return None
+
+        url = reverse(
+            'ticket-attachment-download',
+            kwargs={
+                'pk': attachment.ticket_id,
+                'attachment_pk': attachment.pk,
+            }
+        )
+
+        request = self.context.get('request')
+
+        return request.build_absolute_uri(url) if request else url
+
+
 class TicketAttachmentSerializer(serializers.ModelSerializer):
 
     ALLOWED_EXTENSIONS = {
@@ -166,7 +189,15 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
         '.docx',
     }
 
+    file = AttachmentFileField(
+        required=False,
+        allow_null=True
+    )
+
     def validate_file(self, value):
+
+        if value is None:
+            return value
 
         if value.size > 10 * 1024 * 1024:
             raise serializers.ValidationError(
@@ -186,21 +217,15 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
 
         if extension == '.pdf':
             if not file_header.startswith(b'%PDF-'):
-                raise serializers.ValidationError(
-                    "Invalid PDF file."
-                )
+                raise serializers.ValidationError("Invalid PDF file.")
 
         elif extension == '.png':
             if not file_header.startswith(b'\x89PNG\r\n\x1a\n'):
-                raise serializers.ValidationError(
-                    "Invalid PNG file."
-                )
+                raise serializers.ValidationError("Invalid PNG file.")
 
         elif extension in {'.jpg', '.jpeg'}:
             if not file_header.startswith(b'\xff\xd8\xff'):
-                raise serializers.ValidationError(
-                    "Invalid JPEG file."
-                )
+                raise serializers.ValidationError("Invalid JPEG file.")
 
         elif extension == '.docx':
             try:
@@ -245,7 +270,14 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = TicketAttachment
 
-        fields = '__all__'
+        fields = (
+            'id',
+            'ticket',
+            'file',
+            'original_filename',
+            'uploaded_by',
+            'uploaded_at',
+        )
 
         read_only_fields = (
             'id',
