@@ -1,3 +1,5 @@
+
+import logging
 import uuid
 from contextlib import suppress
 from pathlib import Path
@@ -34,6 +36,9 @@ from .permissions import (
     IsOrgAdmin,
     HasOrganization,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def get_user_tickets(user):
@@ -101,31 +106,47 @@ def upload_private_attachment(uploaded_file, ticket_id):
 
 def generate_attachment_download_url(attachment):
 
-    if attachment.cloudinary_public_id:
-
-        configure_cloudinary()
-
-        expires_at = int(
-            (timezone.now() + timedelta(minutes=5)).timestamp()
+    if not attachment.cloudinary_public_id:
+        logger.warning(
+            "Attachment %s has no Cloudinary public ID.",
+            attachment.pk,
         )
+        raise NotFound("Attachment file is unavailable.")
 
-        download_url = cloudinary.utils.private_download_url(
-            attachment.cloudinary_public_id,
-            attachment.cloudinary_format,
-            resource_type=attachment.cloudinary_resource_type,
-            type=attachment.cloudinary_delivery_type,
-            expires_at=expires_at,
-            attachment=True,
+    if attachment.cloudinary_delivery_type != 'authenticated':
+        logger.error(
+            "Attachment %s is not authenticated in Cloudinary.",
+            attachment.pk,
         )
+        raise NotFound("Attachment file is unavailable.")
 
-        return download_url, expires_at
+    if attachment.cloudinary_resource_type not in {
+        'image',
+        'raw',
+        'video',
+    }:
+        logger.error(
+            "Attachment %s has an invalid Cloudinary resource type.",
+            attachment.pk,
+        )
+        raise NotFound("Attachment file is unavailable.")
 
-    # Legacy attachments are handled separately.
-    # Their original Cloudinary assets may still be publicly accessible.
-    if attachment.file:
-        return attachment.file.url, None
+    configure_cloudinary()
 
-    raise NotFound("Attachment file is unavailable.")
+    expires_at = int(
+        (timezone.now() + timedelta(minutes=5)).timestamp()
+    )
+
+    download_url = cloudinary.utils.private_download_url(
+        attachment.cloudinary_public_id,
+        attachment.cloudinary_format,
+        resource_type=attachment.cloudinary_resource_type,
+        type='authenticated',
+        expires_at=expires_at,
+        attachment=True,
+    )
+
+    return download_url, expires_at
 
 
 class TicketListView(APIView):
@@ -186,7 +207,7 @@ class TicketListView(APIView):
             tickets = backend().filter_queryset(
                 request,
                 tickets,
-                self
+                self,
             )
 
         paginator = TicketPagination()
@@ -194,7 +215,7 @@ class TicketListView(APIView):
         page = paginator.paginate_queryset(
             tickets,
             request,
-            view=self
+            view=self,
         )
 
         serializer = TicketSerializer(
@@ -373,7 +394,7 @@ class TicketAttachmentListCreateView(APIView):
         try:
             cloudinary_result = upload_private_attachment(
                 uploaded_file,
-                ticket.pk
+                ticket.pk,
             )
 
             attachment = TicketAttachment.objects.create(
@@ -382,31 +403,36 @@ class TicketAttachmentListCreateView(APIView):
                 original_filename=uploaded_file.name,
                 cloudinary_public_id=cloudinary_result['public_id'],
                 cloudinary_asset_id=cloudinary_result.get('asset_id'),
-                cloudinary_resource_type='raw',
-                cloudinary_delivery_type='authenticated',
+                cloudinary_resource_type=cloudinary_result['resource_type'],
+                cloudinary_delivery_type=cloudinary_result['type'],
                 cloudinary_format=cloudinary_result.get('format'),
             )
 
-        except Exception as exc:
+        except Exception:
+            logger.exception(
+                "Attachment upload failed for ticket %s.",
+                ticket.pk,
+            )
 
-            # Avoid leaving an uploaded Cloudinary asset orphaned
-            # if the database operation fails.
             if cloudinary_result and cloudinary_result.get('public_id'):
                 with suppress(Exception):
                     configure_cloudinary()
 
                     cloudinary.uploader.destroy(
                         cloudinary_result['public_id'],
-                        resource_type='raw',
-                        type='authenticated',
+                        resource_type=cloudinary_result.get(
+                            'resource_type',
+                            'raw',
+                        ),
+                        type=cloudinary_result.get(
+                            'type',
+                            'authenticated',
+                        ),
                         invalidate=True,
                     )
 
             return Response(
-                {
-                    "error": "Attachment upload failed.",
-                    "detail": str(exc) if settings.DEBUG else None,
-                },
+                {"error": "Attachment upload failed."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
@@ -428,18 +454,15 @@ class TicketAttachmentDownloadView(APIView):
     @extend_schema(
         operation_id='ticket_attachment_download',
         description=(
-            'Generate a temporary download URL after verifying '
-            'the authenticated user can access the ticket.'
+            'Generate a temporary authenticated Cloudinary download URL '
+            'after verifying the user can access the ticket and attachment.'
         ),
         responses={
             200: {
                 'type': 'object',
                 'properties': {
                     'download_url': {'type': 'string'},
-                    'expires_at': {
-                        'type': 'integer',
-                        'nullable': True,
-                    },
+                    'expires_at': {'type': 'integer'},
                 },
             }
         },
@@ -448,7 +471,7 @@ class TicketAttachmentDownloadView(APIView):
 
         ticket = get_object_or_404(
             get_user_tickets(request.user),
-            pk=pk
+            pk=pk,
         )
 
         attachment = get_object_or_404(
@@ -462,7 +485,15 @@ class TicketAttachmentDownloadView(APIView):
                 generate_attachment_download_url(attachment)
             )
 
+        except NotFound:
+            raise
+
         except Exception:
+            logger.exception(
+                "Could not generate download URL for attachment %s.",
+                attachment.pk,
+            )
+
             return Response(
                 {"error": "Could not generate attachment download URL."},
                 status=status.HTTP_502_BAD_GATEWAY,
