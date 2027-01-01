@@ -12,6 +12,9 @@ export const STORAGE_KEYS = {
   USER_PROFILE: 'resolvex_user_profile',
 }
 
+// Custom event for authentication changes in the current tab.
+export const AUTH_CLEARED_EVENT = 'resolvex:auth-cleared'
+
 export function getApiBaseUrl() {
   try {
     return (
@@ -73,6 +76,11 @@ export function clearTokens() {
   }
 
   delete api.defaults.headers.common.Authorization
+
+  // Notify React components in the current tab.
+  window.dispatchEvent(
+    new CustomEvent(AUTH_CLEARED_EVENT)
+  )
 }
 
 const api = axios.create({
@@ -172,7 +180,9 @@ api.interceptors.response.use(
       )
 
       if (!data.access) {
-        throw new Error('Refresh response did not contain an access token.')
+        throw new Error(
+          'Refresh response did not contain an access token.'
+        )
       }
 
       // Save both tokens because refresh rotation is enabled.

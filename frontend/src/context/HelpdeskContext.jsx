@@ -22,6 +22,7 @@ import {
   getTokens,
   setApiBaseUrl,
   STORAGE_KEYS,
+  AUTH_CLEARED_EVENT,
 } from '../services/api'
 
 import {
@@ -82,6 +83,9 @@ export function HelpdeskProvider({ children }) {
   const [profileLoading, setProfileLoading] = useState(
     () => Boolean(getTokens().access)
   )
+
+  // Invalidates outdated session restoration requests.
+  const authSessionVersion = useRef(0)
 
 
   // Application data
@@ -208,7 +212,7 @@ export function HelpdeskProvider({ children }) {
   }, [soundAlerts])
 
 
-  // Restore and verify authenticated profile on application startup
+  // Restore and verify authenticated profile on application startup.
   useEffect(() => {
     if (!getTokens().access) {
       setProfileLoading(false)
@@ -229,17 +233,30 @@ export function HelpdeskProvider({ children }) {
     let cancelled = false
 
     const restoreProfile = async () => {
+      const sessionVersion = authSessionVersion.current
+
       try {
         const profile = await fetchCurrentUser()
 
-        if (cancelled) return
+        if (
+          cancelled ||
+          authSessionVersion.current !== sessionVersion
+        ) {
+          return
+        }
 
         setAuthProfile(profile)
         setHasToken(true)
-      } catch {
-        if (cancelled) return
 
-        logoutJwt()
+      } catch {
+        if (
+          cancelled ||
+          authSessionVersion.current !== sessionVersion
+        ) {
+          return
+        }
+
+        await logoutJwt()
 
         setAuthProfile(null)
         setHasToken(false)
@@ -254,8 +271,12 @@ export function HelpdeskProvider({ children }) {
         setApiError(
           'Your session could not be restored. Please sign in again.'
         )
+
       } finally {
-        if (!cancelled) {
+        if (
+          !cancelled &&
+          authSessionVersion.current === sessionVersion
+        ) {
           setProfileLoading(false)
         }
       }
@@ -265,6 +286,72 @@ export function HelpdeskProvider({ children }) {
 
     return () => {
       cancelled = true
+    }
+  }, [])
+
+
+  // Synchronise authentication changes across browser tabs.
+  useEffect(() => {
+    const handleAuthCleared = () => {
+      authSessionVersion.current += 1
+
+      setAuthProfile(null)
+      setHasToken(false)
+      setProfileLoading(false)
+
+      setApiModeState('mock')
+      setApiError(null)
+
+      setTickets(INITIAL_MOCK_TICKETS)
+      setOrganizations(MOCK_ORGANIZATIONS)
+      setAgents(MOCK_AGENTS)
+
+      setActiveTicketId(null)
+      setIsNewTicketOpen(false)
+      setIsAuthModalOpen(false)
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.API_MODE, 'mock')
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const handleStorageChange = (event) => {
+      const authKeys = [
+        STORAGE_KEYS.ACCESS_TOKEN,
+        STORAGE_KEYS.REFRESH_TOKEN,
+        STORAGE_KEYS.USER_PROFILE,
+      ]
+
+      if (
+        authKeys.includes(event.key) &&
+        event.newValue === null
+      ) {
+        handleAuthCleared()
+      }
+    }
+
+    window.addEventListener(
+      AUTH_CLEARED_EVENT,
+      handleAuthCleared
+    )
+
+    window.addEventListener(
+      'storage',
+      handleStorageChange
+    )
+
+    return () => {
+      window.removeEventListener(
+        AUTH_CLEARED_EVENT,
+        handleAuthCleared
+      )
+
+      window.removeEventListener(
+        'storage',
+        handleStorageChange
+      )
     }
   }, [])
 
@@ -453,6 +540,9 @@ export function HelpdeskProvider({ children }) {
     async ({ username, password }) => {
       const { profile } = await loginWithJwt({ username, password })
 
+      // A successful login begins a new local session generation.
+      authSessionVersion.current += 1
+
       setAuthProfile(profile)
       setHasToken(true)
       setProfileLoading(false)
@@ -473,42 +563,45 @@ export function HelpdeskProvider({ children }) {
   )
 
 
-// Sign out
-const signOut = useCallback(async () => {
-  let serverLogoutSucceeded = false
-
-  try {
-    await logoutJwt()
-    serverLogoutSucceeded = true
-  } catch (error) {
-    console.error('Backend logout failed:', error)
-  } finally {
-    // Clear application authentication state.
-    setAuthProfile(null)
-    setHasToken(false)
-    setProfileLoading(false)
-    setApiModeState('mock')
-    setApiError(null)
+  // Sign out
+  const signOut = useCallback(async () => {
+    let serverLogoutSucceeded = false
 
     try {
-      localStorage.setItem(STORAGE_KEYS.API_MODE, 'mock')
-    } catch {
-      // Ignore storage errors
+      await logoutJwt()
+      serverLogoutSucceeded = true
+    } catch (error) {
+      console.error('Backend logout failed:', error)
+    } finally {
+      // Clear application authentication state.
+      setAuthProfile(null)
+      setHasToken(false)
+      setProfileLoading(false)
+      setApiModeState('mock')
+      setApiError(null)
+
+      try {
+        localStorage.setItem(STORAGE_KEYS.API_MODE, 'mock')
+      } catch {
+        // Ignore storage errors
+      }
+
+      setTickets(INITIAL_MOCK_TICKETS)
+      setOrganizations(MOCK_ORGANIZATIONS)
+      setAgents(MOCK_AGENTS)
+
+      setActiveTicketId(null)
+      setIsNewTicketOpen(false)
+      setIsAuthModalOpen(false)
+
+      pushToast(
+        serverLogoutSucceeded
+          ? 'Signed out successfully.'
+          : 'Local session cleared. Backend logout could not be confirmed.',
+        serverLogoutSucceeded ? 'success' : 'info'
+      )
     }
-
-    setTickets(INITIAL_MOCK_TICKETS)
-    setOrganizations(MOCK_ORGANIZATIONS)
-    setAgents(MOCK_AGENTS)
-
-    pushToast(
-      serverLogoutSucceeded
-        ? 'Signed out successfully.'
-        : 'Local session cleared. Backend logout could not be confirmed.',
-      serverLogoutSucceeded ? 'success' : 'info'
-    )
-  }
-}, [pushToast])
-
+  }, [pushToast])
 
 
   // Organization lookup

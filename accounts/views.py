@@ -1,9 +1,6 @@
 
-from django.conf import settings
-from rest_framework import serializers
-from drf_spectacular.utils import extend_schema
-from rest_framework import generics, status
-from rest_framework.permissions import IsAuthenticated, BasePermission
+from rest_framework import serializers, generics, status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
@@ -11,21 +8,11 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 
+from drf_spectacular.utils import extend_schema
+
 from .models import User
 from .serializers import AgentSerializer, UserProfileSerializer
-
-
-class CanViewAgentDirectory(BasePermission):
-
-    def has_permission(self, request, view):
-        return (
-            request.user.is_authenticated
-            and request.user.role in [
-                User.Role.AGENT,
-                User.Role.MANAGER,
-                User.Role.ORG_ADMIN,
-            ]
-        )
+from .permissions import CanViewAgentDirectory
 
 
 class AgentListView(generics.ListAPIView):
@@ -63,11 +50,16 @@ class CurrentUserView(generics.RetrieveAPIView):
     def get_object(self):
         return self.request.user
 
+
 class LogoutSerializer(serializers.Serializer):
+
     refresh = serializers.CharField()
+
+
 class LogoutView(APIView):
 
     permission_classes = [IsAuthenticated]
+
     @extend_schema(
         request=LogoutSerializer,
         responses={
@@ -75,7 +67,6 @@ class LogoutView(APIView):
             400: LogoutSerializer,
         },
     )
-
     def post(self, request):
 
         refresh_token = request.data.get('refresh')
