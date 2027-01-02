@@ -1,14 +1,14 @@
-
 from pathlib import Path
 import os
 from datetime import timedelta
 
 from dotenv import load_dotenv
 
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 
 # =====================================================
@@ -46,6 +46,7 @@ INSTALLED_APPS = [
 
     'corsheaders',
 
+    'ai_assistant',
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
     'organizations',
