@@ -118,3 +118,69 @@ class TicketAttachment(models.Model):
 
     def __str__(self):
         return self.original_filename
+
+
+class TicketComment(models.Model):
+    ticket = models.ForeignKey(
+        Ticket,
+        on_delete=models.CASCADE,
+        related_name="comments",
+    )
+
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="ticket_comments",
+    )
+
+    message = models.TextField()
+
+    is_internal = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"Comment {self.pk} on Ticket {self.ticket_id}"
+    
+class TicketActivity(models.Model):
+
+    class Action(models.TextChoices):
+        CREATED = "created", "Ticket Created"
+        STATUS_CHANGED = "status_changed", "Status Changed"
+        PRIORITY_CHANGED = "priority_changed", "Priority Changed"
+        ASSIGNED = "assigned", "Agent Assigned"
+        COMMENT_ADDED = "comment_added", "Comment Added"
+        INTERNAL_NOTE_ADDED = "internal_note_added", "Internal Note Added"
+        ATTACHMENT_ADDED = "attachment_added", "Attachment Added"
+
+    ticket = models.ForeignKey(
+        Ticket,
+        on_delete=models.CASCADE,
+        related_name="activities",
+    )
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="ticket_activities",
+    )
+
+    action = models.CharField(
+        max_length=30,
+        choices=Action.choices,
+    )
+
+    old_value = models.TextField(blank=True, default="")
+
+    new_value = models.TextField(blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.action} on Ticket {self.ticket_id}"

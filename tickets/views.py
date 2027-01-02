@@ -12,7 +12,6 @@ import cloudinary.utils
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -24,9 +23,20 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
 from drf_spectacular.utils import extend_schema
-
-from .models import Ticket, TicketAttachment
-from .serializers import TicketSerializer, TicketAttachmentSerializer
+from django.db import transaction
+from .services import log_ticket_activity
+from .models import (
+    Ticket,
+    TicketAttachment,
+    TicketComment,
+    TicketActivity,
+)
+from .serializers import (
+    TicketSerializer,
+    TicketAttachmentSerializer,
+    TicketCommentSerializer,
+    TicketActivitySerializer,
+)
 from .pagination import TicketPagination
 
 from .permissions import (
@@ -241,10 +251,25 @@ class TicketListView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(
-            created_by=request.user,
-            organization=request.user.organization,
-        )
+        with transaction.atomic():
+            ticket = serializer.save(
+                created_by=request.user,
+                organization=request.user.organization,
+            )
+
+            log_ticket_activity(
+                ticket=ticket,
+                actor=request.user,
+                action=TicketActivity.Action.CREATED,
+            )
+
+            if ticket.assigned_to_id:
+                log_ticket_activity(
+                    ticket=ticket,
+                    actor=request.user,
+                    action=TicketActivity.Action.ASSIGNED,
+                    new_value=ticket.assigned_to_id,
+                )
 
         return Response(
             serializer.data,
@@ -301,21 +326,59 @@ class TicketDetailView(APIView):
         responses=TicketSerializer,
     )
     def patch(self, request, pk):
+        with transaction.atomic():
+            ticket = get_object_or_404(
+                get_user_tickets(request.user).select_for_update(),
+                pk=pk,
+            )
 
-        ticket = self.get_object(pk)
+            old_status = ticket.status
+            old_priority = ticket.priority
+            old_assigned_to = ticket.assigned_to_id
 
-        serializer = TicketSerializer(
-            ticket,
-            data=request.data,
-            partial=True,
-            context={'request': request},
+            serializer = TicketSerializer(
+                ticket,
+                data=request.data,
+                partial=True,
+                context={"request": request},
+            )
+
+            serializer.is_valid(raise_exception=True)
+
+            ticket = serializer.save()
+
+            changes = [
+                (
+                    TicketActivity.Action.STATUS_CHANGED,
+                    old_status,
+                    ticket.status,
+                ),
+                (
+                    TicketActivity.Action.PRIORITY_CHANGED,
+                    old_priority,
+                    ticket.priority,
+                ),
+                (
+                    TicketActivity.Action.ASSIGNED,
+                    old_assigned_to,
+                    ticket.assigned_to_id,
+                ),
+            ]
+
+            for action, old_value, new_value in changes:
+                if old_value != new_value:
+                    log_ticket_activity(
+                        ticket=ticket,
+                        actor=request.user,
+                        action=action,
+                        old_value=old_value,
+                        new_value=new_value,
+                    )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
         )
-
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-
-        return Response(serializer.data)
-
 
 class TicketAttachmentListCreateView(APIView):
 
@@ -397,16 +460,23 @@ class TicketAttachmentListCreateView(APIView):
                 ticket.pk,
             )
 
-            attachment = TicketAttachment.objects.create(
-                ticket=ticket,
-                uploaded_by=request.user,
-                original_filename=uploaded_file.name,
-                cloudinary_public_id=cloudinary_result['public_id'],
-                cloudinary_asset_id=cloudinary_result.get('asset_id'),
-                cloudinary_resource_type=cloudinary_result['resource_type'],
-                cloudinary_delivery_type=cloudinary_result['type'],
-                cloudinary_format=cloudinary_result.get('format'),
-            )
+            with transaction.atomic():
+                attachment = TicketAttachment.objects.create(
+                    ticket=ticket,
+                    uploaded_by=request.user,
+                    original_filename=uploaded_file.name,
+                    cloudinary_public_id=cloudinary_result['public_id'],
+                    cloudinary_asset_id=cloudinary_result.get('asset_id'),
+                    cloudinary_resource_type=cloudinary_result['resource_type'],
+                    cloudinary_delivery_type=cloudinary_result['type'],
+                    cloudinary_format=cloudinary_result.get('format'),
+                )
+
+                log_ticket_activity(
+                    ticket=ticket,
+                    actor=request.user,
+                    action=TicketActivity.Action.ATTACHMENT_ADDED,
+                )
 
         except Exception:
             logger.exception(
@@ -503,3 +573,112 @@ class TicketAttachmentDownloadView(APIView):
             "download_url": download_url,
             "expires_at": expires_at,
         })
+
+class TicketCommentListCreateView(APIView):
+    permission_classes = [
+        IsAuthenticated,
+        HasOrganization,
+        IsCustomer | IsAgent | IsManager | IsOrgAdmin,
+    ]
+
+    def get_ticket(self, request, pk):
+        return get_object_or_404(
+            get_user_tickets(request.user),
+            pk=pk,
+        )
+
+    def get(self, request, pk):
+        ticket = self.get_ticket(request, pk)
+
+        comments = TicketComment.objects.filter(
+            ticket=ticket
+        ).select_related("author")
+
+        if request.user.role == request.user.Role.CUSTOMER:
+            comments = comments.filter(is_internal=False)
+
+        serializer = TicketCommentSerializer(
+            comments,
+            many=True,
+            context={"request": request},
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request, pk):
+        ticket = self.get_ticket(request, pk)
+
+        serializer = TicketCommentSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            comment = serializer.save(
+                ticket=ticket,
+                author=request.user,
+            )
+
+            action = (
+                TicketActivity.Action.INTERNAL_NOTE_ADDED
+                if comment.is_internal
+                else TicketActivity.Action.COMMENT_ADDED
+            )
+
+            log_ticket_activity(
+                ticket=ticket,
+                actor=request.user,
+                action=action,
+            )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
+    
+class TicketActivityListView(APIView):
+    permission_classes = [
+        IsAuthenticated,
+        HasOrganization,
+        IsCustomer | IsAgent | IsManager | IsOrgAdmin,
+    ]
+
+    @extend_schema(
+        operation_id="ticket_activity_list",
+        description="Retrieve ticket activity history.",
+        responses=TicketActivitySerializer(many=True),
+    )
+    def get(self, request, pk):
+
+        ticket = get_object_or_404(
+            get_user_tickets(request.user),
+            pk=pk,
+        )
+
+        activities = TicketActivity.objects.filter(
+            ticket=ticket
+        ).select_related("actor")
+
+        if request.user.role == request.user.Role.CUSTOMER:
+            activities = activities.exclude(
+                action__in=[
+                    TicketActivity.Action.INTERNAL_NOTE_ADDED,
+                    TicketActivity.Action.ASSIGNED,
+                ]
+            )
+
+        serializer = TicketActivitySerializer(
+            activities,
+            many=True,
+            context={"request": request},
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )

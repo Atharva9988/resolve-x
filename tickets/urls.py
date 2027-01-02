@@ -5,6 +5,8 @@ from tickets.views import (
     TicketListView,
     TicketAttachmentListCreateView,
     TicketAttachmentDownloadView,
+    TicketCommentListCreateView,
+    TicketActivityListView,
 )
 
 
@@ -32,4 +34,14 @@ urlpatterns = [
         TicketAttachmentDownloadView.as_view(),
         name='ticket-attachment-download'
     ),
+    path(
+    "tickets/<int:pk>/comments/",
+    TicketCommentListCreateView.as_view(),
+    name="ticket-comment-list-create",
+    ),
+    path(
+    "tickets/<int:pk>/activities/",
+    TicketActivityListView.as_view(),
+    name="ticket-activity-list",
+),
 ]

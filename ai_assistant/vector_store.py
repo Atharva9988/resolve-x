@@ -46,20 +46,18 @@ def store_chunks(chunks, embeddings, organization_id, source_name):
     client = get_client()
     create_collection()
 
-    points = []
-
-    for chunk, embedding in zip(chunks, embeddings):
-        points.append(
-            models.PointStruct(
-                id=str(uuid4()),
-                vector=embedding,
-                payload={
-                    "organization_id": organization_id,
-                    "source_name": source_name,
-                    "text": chunk,
-                },
-            )
+    points = [
+        models.PointStruct(
+            id=str(uuid4()),
+            vector=embedding,
+            payload={
+                "organization_id": organization_id,
+                "source_name": source_name,
+                "text": chunk,
+            },
         )
+        for chunk, embedding in zip(chunks, embeddings)
+    ]
 
     client.upsert(
         collection_name=COLLECTION_NAME,
